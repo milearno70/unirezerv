@@ -1,5 +1,5 @@
 import { reservations } from './reservations'
-import type { Reservation } from '../types/reservation'
+import type { Reservation, ReservationActionLog } from '../types/reservation'
 
 const STORAGE_KEY = 'unirezerv_state_v1'
 const LOG_STORAGE_KEY = 'unirezerv_action_log_v1'
@@ -8,13 +8,6 @@ const PRIORITIES = ['P1', 'P2', 'P3', 'P4', 'P5']
 const storeSubscribers = new Set<() => void>()
 let storeVersion = 0
 let listeningForStorageChanges = false
-
-export interface ReservationActionLog {
-  reservationId: string
-  action: 'Submitted' | 'Approved' | 'Rejected' | 'Cancelled'
-  by: string
-  at: string
-}
 
 export function subscribeToStore(subscriber: () => void): () => void {
   storeSubscribers.add(subscriber)

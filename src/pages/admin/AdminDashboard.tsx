@@ -1,9 +1,11 @@
-import { useSyncExternalStore } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { getReservationLog, getReservations, getStoreVersion, subscribeToStore } from '../../mocks/store'
-import { rooms } from '../../mocks/rooms'
-import type { ReservationActionLog } from '../../mocks/store'
+import AsyncState from '../../components/AsyncState'
+import { listLog, listReservations } from '../../api/reservations'
+import { queryKeys } from '../../api/queryKeys'
+import { listRooms } from '../../api/rooms'
+import type { ReservationActionLog } from '../../types/reservation'
 
 const PRIORITY_ORDER = { P1: 1, P2: 2, P3: 3, P4: 4, P5: 5 }
 
@@ -16,9 +18,22 @@ const ACTIVITY_LABELS: Record<ReservationActionLog['action'], string> = {
 
 export default function AdminDashboard() {
   const { t, i18n } = useTranslation()
-  useSyncExternalStore(subscribeToStore, getStoreVersion)
-  const reservations = getReservations()
-  const logs = getReservationLog()
+  const reservationsQuery = useQuery({ queryKey: queryKeys.reservations, queryFn: listReservations })
+  const logsQuery = useQuery({ queryKey: queryKeys.reservationLog, queryFn: listLog })
+  const roomsQuery = useQuery({ queryKey: queryKeys.rooms, queryFn: listRooms })
+  if (reservationsQuery.isPending || logsQuery.isPending || roomsQuery.isPending) return <AsyncState loading />
+  const queryError = reservationsQuery.error ?? logsQuery.error ?? roomsQuery.error
+  if (queryError) return <AsyncState loading={false} error={queryError} />
+  if (
+    reservationsQuery.data === undefined ||
+    logsQuery.data === undefined ||
+    roomsQuery.data === undefined
+  ) {
+    return <AsyncState loading={false} error />
+  }
+  const reservations = reservationsQuery.data
+  const logs = logsQuery.data
+  const rooms = roomsQuery.data
   const pendingCount = reservations.filter((reservation) => reservation.status === 'Pending').length
   const pendingReservations = reservations
     .filter((reservation) => reservation.status === 'Pending')

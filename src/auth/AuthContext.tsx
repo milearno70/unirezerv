@@ -1,106 +1,95 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { demoUsers, rolePriority } from '../mocks/users'
-import type { AuthUser, UserRole } from '../mocks/users'
+import { useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { getSession, login as loginApi, logout as logoutApi } from '../api/auth'
+import { queryKeys } from '../api/queryKeys'
 import { AuthContext } from './context'
 import type { AuthErrorKey, LoginResult } from './context'
 
-const SESSION_KEY = 'unirezerv_session_v1'
-const userRoles: UserRole[] = ['rector', 'vice_rector', 'dean', 'department', 'student_org', 'superadmin']
-
-function isUserRole(value: unknown): value is UserRole {
-  return userRoles.some((role) => role === value)
-}
-
-type SessionState = {
-  user: AuthUser | null
-  error: AuthErrorKey | null
-}
-
-function isSession(value: unknown): value is { email: string; role: UserRole } {
-  if (typeof value !== 'object' || value === null) return false
-  const session = value as { email?: unknown; role?: unknown }
-  return (
-    typeof session.email === 'string' &&
-    isUserRole(session.role)
-  )
-}
-
-function toAuthUser(user: (typeof demoUsers)[number]): AuthUser {
-  const { password: _password, ...publicUser } = user
-  return { ...publicUser, priority: rolePriority[user.role] }
-}
-
-function readStoredSession(): SessionState {
-  let serialized: string | null
-  try {
-    serialized = localStorage.getItem(SESSION_KEY)
-  } catch {
-    return { user: null, error: 'authStorageError' }
+function getAuthError(error: unknown): AuthErrorKey {
+  const message = error instanceof Error ? error.message : ''
+  if (
+    message === 'loginInvalidCredentials' ||
+    message === 'authStorageError' ||
+    message === 'authSessionInvalid' ||
+    message === 'authApiError'
+  ) {
+    return message
   }
-  if (serialized === null) return { user: null, error: null }
-
-  let session: unknown
-  try {
-    session = JSON.parse(serialized)
-  } catch {
-    return { user: null, error: 'authSessionInvalid' }
-  }
-  if (!isSession(session)) return { user: null, error: 'authSessionInvalid' }
-
-  const demoUser = demoUsers.find((candidate) => candidate.email === session.email && candidate.role === session.role)
-  return demoUser
-    ? { user: toAuthUser(demoUser), error: null }
-    : { user: null, error: 'authSessionInvalid' }
+  return 'authApiError'
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [session, setSession] = useState<SessionState>(readStoredSession)
+  const queryClient = useQueryClient()
+  const [actionError, setActionError] = useState<AuthErrorKey | null>(null)
+  const sessionQuery = useQuery({
+    queryKey: queryKeys.session,
+    queryFn: getSession,
+    retry: false,
+    staleTime: Infinity,
+  })
+
+  const loginMutation = useMutation({
+    mutationFn: ({ email, password }: { email: string; password: string }) => loginApi(email, password),
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.session })
+    },
+    onSuccess: (user) => {
+      setActionError(null)
+      queryClient.setQueryData(queryKeys.session, user)
+    },
+  })
+
+  const logoutMutation = useMutation({
+    mutationFn: logoutApi,
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.session })
+    },
+    onSuccess: () => {
+      setActionError(null)
+      queryClient.setQueryData(queryKeys.session, null)
+    },
+  })
+
+  const login = async (email: string, password: string): Promise<LoginResult> => {
+    try {
+      const user = await loginMutation.mutateAsync({ email, password })
+      return { success: true, user }
+    } catch (error) {
+      const authError = getAuthError(error)
+      setActionError(authError)
+      return { success: false, error: authError }
+    }
+  }
+
+  const logout = async (): Promise<AuthErrorKey | null> => {
+    try {
+      await logoutMutation.mutateAsync()
+      return null
+    } catch (error) {
+      const authError = getAuthError(error)
+      setActionError(authError)
+      return authError
+    }
+  }
 
   useEffect(() => {
     const syncSession = (event: StorageEvent) => {
-      if (event.key === null || event.key === SESSION_KEY) setSession(readStoredSession())
+      if (event.key === null || event.key === 'unirezerv_session_v1') {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.session })
+      }
     }
     window.addEventListener('storage', syncSession)
     return () => window.removeEventListener('storage', syncSession)
-  }, [])
+  }, [queryClient])
 
-  const login = useCallback((email: string, password: string): LoginResult => {
-    const matchingUser = demoUsers.find(
-      (candidate) =>
-        candidate.email.toLowerCase() === email.trim().toLowerCase() && candidate.password === password,
-    )
-    if (!matchingUser) {
-      setSession((current) => ({ user: current.user, error: 'loginInvalidCredentials' }))
-      return { success: false, error: 'loginInvalidCredentials' }
-    }
-
-    const user = toAuthUser(matchingUser)
-    try {
-      localStorage.setItem(SESSION_KEY, JSON.stringify({ email: user.email, role: user.role }))
-    } catch {
-      setSession((current) => ({ user: current.user, error: 'authStorageError' }))
-      return { success: false, error: 'authStorageError' }
-    }
-
-    setSession({ user, error: null })
-    return { success: true, user }
-  }, [])
-
-  const logout = useCallback((): AuthErrorKey | null => {
-    try {
-      localStorage.removeItem(SESSION_KEY)
-      setSession({ user: null, error: null })
-      return null
-    } catch {
-      setSession({ user: null, error: 'authStorageError' })
-      return 'authStorageError'
-    }
-  }, [])
-
-  const value = useMemo(
-    () => ({ user: session.user, authError: session.error, login, logout }),
-    [session, login, logout],
-  )
+  const authError = actionError ?? (sessionQuery.error ? getAuthError(sessionQuery.error) : null)
+  const value = {
+    user: sessionQuery.data ?? null,
+    authLoading: sessionQuery.isPending,
+    authError,
+    login,
+    logout,
+  }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

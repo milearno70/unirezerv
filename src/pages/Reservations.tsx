@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
-import { calendarReservations, rooms, type Room, type RoomAvailability } from '../mocks/rooms'
+import WeeklySchedule from '../components/WeeklySchedule'
+import AsyncState from '../components/AsyncState'
+import { listReservations } from '../api/reservations'
+import { queryKeys } from '../api/queryKeys'
+import { listRooms } from '../api/rooms'
+import type { Room, RoomAvailability } from '../types/room'
+import type { Reservation } from '../types/reservation'
+import { findConflicts } from '../utils/conflicts'
 
 const equipmentOptions = [
   { value: 'Proyektor', labelKey: 'eqProjector' },
@@ -29,16 +37,16 @@ const availabilityStyles: Record<RoomAvailability, { labelKey: string; badge: st
   },
 }
 
-function getAvailability(room: Room, date: string, start: string, end: string): RoomAvailability {
+function getAvailability(
+  room: Room,
+  date: string,
+  start: string,
+  end: string,
+  reservations: readonly Reservation[],
+): RoomAvailability {
   if (!date || !start || !end || end <= start) return 'free'
 
-  const overlapping = calendarReservations.filter(
-    (reservation) =>
-      reservation.room === room.name &&
-      reservation.date === date &&
-      reservation.start < end &&
-      reservation.end > start,
-  )
+  const overlapping = findConflicts(room.name, date, start, end, reservations)
 
   if (overlapping.some((reservation) => reservation.status === 'Approved')) return 'occupied'
   if (overlapping.some((reservation) => reservation.status === 'Pending')) return 'pending'
@@ -56,13 +64,27 @@ export default function Reservations() {
   const [date, setDate] = useState('2026-12-04')
   const [startTime, setStartTime] = useState('10:00')
   const [endTime, setEndTime] = useState('12:00')
+  const [viewMode, setViewMode] = useState<'list' | 'week'>('list')
+  const reservationsQuery = useQuery({ queryKey: queryKeys.reservations, queryFn: listReservations })
+  const roomsQuery = useQuery({ queryKey: queryKeys.rooms, queryFn: listRooms })
 
   useEffect(() => {
     if (selectedTab !== 'rooms' && selectedTab !== 'equipment') return
 
     const targetId = selectedTab === 'equipment' ? 'equipment-filter' : 'rooms-section'
     document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }, [selectedTab])
+  }, [selectedTab, roomsQuery.isSuccess])
+
+  if (reservationsQuery.isPending || roomsQuery.isPending) return <AsyncState loading />
+  const queryError = reservationsQuery.error ?? roomsQuery.error
+  if (queryError) return <AsyncState loading={false} error={queryError} />
+  if (reservationsQuery.data === undefined || roomsQuery.data === undefined) {
+    return <AsyncState loading={false} error />
+  }
+
+  const storedReservations = reservationsQuery.data
+  const rooms = roomsQuery.data
+  const pendingCount = storedReservations.filter((reservation) => reservation.status === 'Pending').length
 
   const visibleRooms = rooms.filter((room) => {
     const matchesSearch = `${room.name} ${room.building} ${room.equipment.join(' ')}`
@@ -84,11 +106,45 @@ export default function Reservations() {
           <h1 className="font-headline text-headline-md text-navy dark:text-on-navy">{t('resHeading')}</h1>
           <p className="font-body text-body-md text-secondary-text dark:text-navy-muted mt-xs">{t('resSubtitle')}</p>
         </div>
-        <span className="font-mono text-mono-sm text-secondary-text dark:text-navy-muted bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark px-sm py-xs rounded-sm self-start">
-          {t('sampleData')}
-        </span>
+        <div className="flex flex-wrap items-center gap-md self-start sm:self-auto">
+          <span className="font-mono text-mono-sm text-secondary-text dark:text-navy-muted bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark px-sm py-xs rounded-sm">
+            {t('sampleData')}
+          </span>
+          <div
+            role="group"
+            aria-label={t('resViewMode')}
+            className="inline-flex items-center gap-xs p-xs rounded border border-border-subtle dark:border-border-dark bg-surface dark:bg-navy-elevated"
+          >
+            <button
+              type="button"
+              aria-pressed={viewMode === 'list'}
+              onClick={() => setViewMode('list')}
+              className={`min-h-[40px] px-md rounded font-label text-label-lg transition-colors ${
+                viewMode === 'list'
+                  ? 'bg-primary text-on-primary'
+                  : 'text-secondary-text dark:text-navy-muted hover:bg-hover-bg dark:hover:bg-navy-surface-soft'
+              }`}
+            >
+              {t('listView')}
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'week'}
+              onClick={() => setViewMode('week')}
+              className={`min-h-[40px] px-md rounded font-label text-label-lg transition-colors ${
+                viewMode === 'week'
+                  ? 'bg-primary text-on-primary'
+                  : 'text-secondary-text dark:text-navy-muted hover:bg-hover-bg dark:hover:bg-navy-surface-soft'
+              }`}
+            >
+              {t('weeklySchedule')}
+            </button>
+          </div>
+        </div>
       </div>
 
+      {viewMode === 'list' ? (
+        <>
       <section className="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark rounded p-lg">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-md items-end">
           <label className="flex flex-col justify-between gap-xs">
@@ -245,7 +301,7 @@ export default function Reservations() {
                 visibleRooms.map((room) => {
                   const availability = invalidTimeRange
                     ? 'free'
-                    : getAvailability(room, date, startTime, endTime)
+                    : getAvailability(room, date, startTime, endTime, storedReservations)
                   const styles = availabilityStyles[availability]
 
                   return (
@@ -291,6 +347,10 @@ export default function Reservations() {
           </table>
         </div>
       </section>
+        </>
+      ) : (
+        <WeeklySchedule reservations={storedReservations} pendingCount={pendingCount} rooms={rooms} />
+      )}
     </>
   )
 }

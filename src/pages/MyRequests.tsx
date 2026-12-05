@@ -1,11 +1,13 @@
 import { useCallback, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
+import AsyncState from '../components/AsyncState'
 import RequestDetailsModal from '../components/RequestDetailsModal'
 import StatusBadge from '../components/StatusBadge'
-import { cancelReservation, getReservations } from '../mocks/store'
-import { reservations as mockReservations } from '../mocks/reservations'
+import { cancelReservation, listReservations } from '../api/reservations'
+import { invalidateReservationData, queryKeys } from '../api/queryKeys'
 import type { ReservationStatus } from '../types/reservation'
 
 type RequestFilter = 'all' | 'history' | ReservationStatus
@@ -26,14 +28,6 @@ function getLocalDate(date: Date) {
   return `${year}-${month}-${day}`
 }
 
-function loadRequestState() {
-  try {
-    return { requests: getReservations(), error: false }
-  } catch {
-    return { requests: mockReservations, error: true }
-  }
-}
-
 function RequestsView({
   initialFilter,
   initialRequestId,
@@ -43,12 +37,19 @@ function RequestsView({
 }) {
   const { t } = useTranslation()
   const { user } = useAuth()
+  const queryClient = useQueryClient()
   const [today] = useState(() => getLocalDate(new Date()))
-  const [storeState, setStoreState] = useState(loadRequestState)
+  const requestsQuery = useQuery({ queryKey: queryKeys.reservations, queryFn: listReservations })
+  const cancelMutation = useMutation({
+    mutationFn: (id: string) => {
+      if (!user) throw new Error('MyRequests requires an authenticated user')
+      return cancelReservation(id, user.name)
+    },
+    onSuccess: () => invalidateReservationData(queryClient),
+  })
   const [selectedFilter, setSelectedFilter] = useState<RequestFilter>(initialFilter)
   const [selectedRequestId, setSelectedRequestId] = useState(initialRequestId)
-  const [storeError, setStoreError] = useState(storeState.error)
-  const requests = storeState.requests.filter((request) => request.applicant === user?.name)
+  const requests = (requestsQuery.data ?? []).filter((request) => request.applicant === user?.name)
   const filteredRequests = requests.filter((request) => {
     if (selectedFilter === 'all') return true
     if (selectedFilter === 'history') {
@@ -59,15 +60,8 @@ function RequestsView({
   const selectedRequest = requests.find((request) => request.id === selectedRequestId) ?? null
   const closeDetails = useCallback(() => setSelectedRequestId(null), [])
   if (!user) return null
-
-  const handleCancel = (id: string) => {
-    try {
-      setStoreState({ requests: cancelReservation(id, user.name), error: false })
-      setStoreError(false)
-    } catch {
-      setStoreError(true)
-    }
-  }
+  if (requestsQuery.isPending) return <AsyncState loading />
+  if (requestsQuery.isError) return <AsyncState loading={false} error={requestsQuery.error} />
 
   return (
     <>
@@ -133,11 +127,17 @@ function RequestsView({
                 filteredRequests.map((request) => (
                   <tr
                     key={request.id}
-                    className="cursor-pointer hover:bg-hover-bg/40 dark:hover:bg-navy/50 transition-colors"
-                    onClick={() => setSelectedRequestId(request.id)}
+                    className="hover:bg-hover-bg/40 dark:hover:bg-navy/50 transition-colors"
                   >
                     <td className="py-md px-lg font-mono text-mono-sm text-navy dark:text-on-navy tabular-nums whitespace-nowrap">
-                      {request.id}
+                      <button
+                        type="button"
+                        aria-label={`${t('viewAction')}: ${request.id}`}
+                        onClick={() => setSelectedRequestId(request.id)}
+                        className="font-mono text-mono-sm text-primary dark:text-accent-cyan hover:underline"
+                      >
+                        {request.id}
+                      </button>
                     </td>
                     <td className="py-md px-lg font-label text-label-lg text-navy dark:text-on-navy">{request.room}</td>
                     <td className="py-md px-lg font-mono text-mono-sm text-navy dark:text-on-navy tabular-nums whitespace-nowrap">
@@ -153,10 +153,8 @@ function RequestsView({
                       {request.status === 'Pending' ? (
                         <button
                           type="button"
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            handleCancel(request.id)
-                          }}
+                          disabled={cancelMutation.isPending}
+                          onClick={() => cancelMutation.mutate(request.id)}
                           className="font-label text-label-lg text-secondary-text dark:text-navy-muted hover:text-primary dark:hover:text-accent-cyan min-h-[44px] px-sm whitespace-nowrap"
                         >
                           {t('cancelAction')}
@@ -164,10 +162,7 @@ function RequestsView({
                       ) : (
                         <button
                           type="button"
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            setSelectedRequestId(request.id)
-                          }}
+                          onClick={() => setSelectedRequestId(request.id)}
                           className="font-label text-label-lg text-primary dark:text-accent-cyan hover:underline min-h-[44px] px-sm whitespace-nowrap"
                         >
                           {t(request.status === 'Rejected' ? 'viewReason' : 'viewAction')}
@@ -187,9 +182,9 @@ function RequestsView({
           </table>
         </div>
       </section>
-      {storeError && (
+      {cancelMutation.isError && (
         <p role="alert" className="font-body text-body-sm text-primary dark:text-accent-cyan">
-          {t('storageError')}
+          {t('apiOperationError')}
         </p>
       )}
       <RequestDetailsModal request={selectedRequest} onClose={closeDetails} />

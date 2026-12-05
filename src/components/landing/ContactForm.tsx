@@ -64,10 +64,11 @@ export default function ContactForm() {
             required
             placeholder="Adınız və soyadınız"
             aria-invalid={Boolean(errors.fullName)}
+            aria-describedby={errors.fullName ? 'contact-full-name-error' : undefined}
             {...register('fullName')}
             className="min-h-[44px] w-full rounded border border-border-dark bg-navy px-md py-sm text-body-md text-on-navy placeholder:text-navy-muted focus:border-accent-cyan focus:outline-none focus:ring-2 focus:ring-accent-cyan/30 transition-colors duration-state-change"
           />
-          {errors.fullName && <span role="alert" className="text-body-sm text-accent-cyan">{errors.fullName.message}</span>}
+          {errors.fullName && <span id="contact-full-name-error" role="alert" className="text-body-sm text-accent-cyan">{errors.fullName.message}</span>}
         </label>
 
         <label
@@ -82,11 +83,12 @@ export default function ContactForm() {
             required
             placeholder="Universitet və ya bölmə"
             aria-invalid={Boolean(errors.organization)}
+            aria-describedby={errors.organization ? 'contact-organization-error' : undefined}
             {...register('organization')}
             className="min-h-[44px] w-full rounded border border-border-dark bg-navy px-md py-sm text-body-md text-on-navy placeholder:text-navy-muted focus:border-accent-cyan focus:outline-none focus:ring-2 focus:ring-accent-cyan/30 transition-colors duration-state-change"
           />
           {errors.organization && (
-            <span role="alert" className="text-body-sm text-accent-cyan">{errors.organization.message}</span>
+            <span id="contact-organization-error" role="alert" className="text-body-sm text-accent-cyan">{errors.organization.message}</span>
           )}
         </label>
       </div>
@@ -104,10 +106,11 @@ export default function ContactForm() {
           required
           placeholder="ad@universitet.edu.az"
           aria-invalid={Boolean(errors.email)}
+          aria-describedby={errors.email ? 'contact-email-error' : undefined}
           {...register('email')}
           className="min-h-[44px] w-full rounded border border-border-dark bg-navy px-md py-sm text-body-md text-on-navy placeholder:text-navy-muted focus:border-accent-cyan focus:outline-none focus:ring-2 focus:ring-accent-cyan/30 transition-colors duration-state-change"
         />
-        {errors.email && <span role="alert" className="text-body-sm text-accent-cyan">{errors.email.message}</span>}
+        {errors.email && <span id="contact-email-error" role="alert" className="text-body-sm text-accent-cyan">{errors.email.message}</span>}
       </label>
 
       <label className="flex flex-col gap-xs">
@@ -116,9 +119,15 @@ export default function ContactForm() {
           rows={3}
           placeholder="Pilot müzakirəsi və ya suallarınız barədə qısa qeyd"
           aria-invalid={Boolean(errors.message)}
+          aria-describedby={errors.message ? 'contact-message-error' : undefined}
           {...register('message')}
           className="w-full rounded border border-border-dark bg-navy px-md py-sm text-body-md text-on-navy placeholder:text-navy-muted focus:border-accent-cyan focus:outline-none focus:ring-2 focus:ring-accent-cyan/30 transition-colors duration-state-change"
         />
+        {errors.message && (
+        <span id="contact-message-error" role="alert" className="text-body-sm text-accent-cyan">
+          {errors.message.message}
+        </span>
+        )}
       </label>
 
       <div className="pt-xs flex flex-wrap items-center justify-between gap-md">

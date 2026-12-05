@@ -1,25 +1,7 @@
 import { reservations } from './reservations'
+import type { CalendarReservation, Room } from '../types/room'
 
-export type RoomAvailability = 'free' | 'pending' | 'occupied'
-
-export interface Room {
-  id: string
-  name: string
-  building: string
-  location: string
-  locationKey: string
-  capacity: number
-  equipment: string[]
-  equipmentKey: string
-}
-
-export interface CalendarReservation {
-  room: string
-  date: string
-  start: string
-  end: string
-  status: 'Approved' | 'Pending' | 'Rejected' | 'Cancelled'
-}
+export type { CalendarReservation, Room, RoomAvailability } from '../types/room'
 
 export const rooms: Room[] = [
   {

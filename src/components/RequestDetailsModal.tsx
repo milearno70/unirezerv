@@ -1,7 +1,8 @@
-import { useEffect } from 'react'
+import { useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import StatusBadge from './StatusBadge'
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap'
 import type { Reservation } from '../types/reservation'
 
 interface RequestDetailsModalProps {
@@ -11,17 +12,8 @@ interface RequestDetailsModalProps {
 
 export default function RequestDetailsModal({ request, onClose }: RequestDetailsModalProps) {
   const { t } = useTranslation()
-
-  useEffect(() => {
-    if (!request) return
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [request, onClose])
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useModalFocusTrap(dialogRef, onClose, Boolean(request))
 
   if (!request) return null
 
@@ -37,6 +29,9 @@ export default function RequestDetailsModal({ request, onClose }: RequestDetails
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
+        aria-describedby="request-details-description"
+        tabIndex={-1}
+        ref={dialogRef}
         className="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark rounded w-full max-w-md p-lg flex flex-col gap-md"
       >
         <div className="flex items-center justify-between border-b border-border-subtle dark:border-border-dark pb-sm">
@@ -54,7 +49,7 @@ export default function RequestDetailsModal({ request, onClose }: RequestDetails
             </span>
           </button>
         </div>
-        <div className="flex flex-col gap-sm text-body-sm text-navy dark:text-on-navy">
+        <div id="request-details-description" className="flex flex-col gap-sm text-body-sm text-navy dark:text-on-navy">
           <p>
             <strong>{t('dateTimeLbl')}:</strong> {request.date} · {request.time}
           </p>

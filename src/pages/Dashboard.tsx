@@ -1,9 +1,12 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
+import AsyncState from '../components/AsyncState'
 import StatusBadge from '../components/StatusBadge'
-import { getReservations, getStoreVersion, subscribeToStore } from '../mocks/store'
+import { listReservations } from '../api/reservations'
+import { queryKeys } from '../api/queryKeys'
 import type { ReservationStatus } from '../types/reservation'
 
 const AVAILABLE_ROOMS = [
@@ -21,10 +24,12 @@ function statusIcon(status: ReservationStatus) {
 export default function Dashboard() {
   const { t } = useTranslation()
   const { user } = useAuth()
-  useSyncExternalStore(subscribeToStore, getStoreVersion)
-  const reservationList = getReservations()
+  const reservationsQuery = useQuery({ queryKey: queryKeys.reservations, queryFn: listReservations })
   const [today] = useState(() => new Date().toISOString().slice(0, 10))
   if (!user) return null
+  if (reservationsQuery.isPending) return <AsyncState loading />
+  if (reservationsQuery.isError) return <AsyncState loading={false} error={reservationsQuery.error} />
+  const reservationList = reservationsQuery.data
   const userReservations = reservationList.filter((reservation) => reservation.applicant === user.name)
   const completedReservations = userReservations.filter(
     (reservation) => reservation.status === 'Approved' && reservation.date < today,
@@ -165,27 +170,31 @@ export default function Dashboard() {
         <section className="lg:col-span-4 bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark rounded p-lg flex flex-col gap-md">
           <h2 className="font-title text-title-lg text-navy dark:text-on-navy">{t('recentActivity')}</h2>
           <ul className="flex flex-col gap-md">
-            {recentReservations.map((reservation) => (
-              <li
-                key={reservation.id}
-                className="flex items-start gap-sm pb-md border-b border-border-light dark:border-border-dark"
-              >
-                <span
-                  className="material-symbols-outlined text-[18px] text-primary dark:text-accent-cyan mt-xs"
-                  aria-hidden="true"
+            {recentReservations.length ? (
+              recentReservations.map((reservation) => (
+                <li
+                  key={reservation.id}
+                  className="flex items-start gap-sm pb-md border-b border-border-light dark:border-border-dark"
                 >
-                  {statusIcon(reservation.status)}
-                </span>
-                <div>
-                  <p className="font-body text-body-sm text-navy dark:text-on-navy">
-                    {reservation.room} ({reservation.id}) — <StatusBadge status={reservation.status} variant="plain" />
-                  </p>
-                  <span className="font-mono text-mono-sm text-secondary-text dark:text-navy-muted tabular-nums">
-                    {reservation.date} · {reservation.time}
+                  <span
+                    className="material-symbols-outlined text-[18px] text-primary dark:text-accent-cyan mt-xs"
+                    aria-hidden="true"
+                  >
+                    {statusIcon(reservation.status)}
                   </span>
-                </div>
-              </li>
-            ))}
+                  <div>
+                    <p className="font-body text-body-sm text-navy dark:text-on-navy">
+                      {reservation.room} ({reservation.id}) — <StatusBadge status={reservation.status} variant="plain" />
+                    </p>
+                    <span className="font-mono text-mono-sm text-secondary-text dark:text-navy-muted tabular-nums">
+                      {reservation.date} · {reservation.time}
+                    </span>
+                  </div>
+                </li>
+              ))
+            ) : (
+              <li className="text-body-sm text-secondary-text dark:text-navy-muted">{t('noRecentActivity')}</li>
+            )}
           </ul>
         </section>
       </div>

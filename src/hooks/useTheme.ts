@@ -1,28 +1,18 @@
-import { useCallback, useEffect, useState } from 'react'
-
-const THEME_KEY = 'unirezerv-theme'
-
-function readInitial(): boolean {
-  try {
-    return localStorage.getItem(THEME_KEY) === 'dark'
-  } catch {
-    return false
-  }
-}
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { getSettings, subscribeToSettings, updateSettings } from '../utils/settings'
 
 /** Qaranlıq/işıqlı rejim. <html> elementinə "dark" sinfi əlavə edir (tailwind darkMode: 'class'). */
 export function useTheme() {
-  const [isDark, setIsDark] = useState<boolean>(readInitial)
+  const settings = useSyncExternalStore(subscribeToSettings, getSettings)
+  const isDark = settings.theme === 'dark'
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark)
-    try {
-      localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light')
-    } catch {
-      /* ignore */
-    }
   }, [isDark])
 
-  const toggle = useCallback(() => setIsDark((v) => !v), [])
-  return { isDark, toggle }
+  const setDark = useCallback((value: boolean) => {
+    updateSettings({ theme: value ? 'dark' : 'light' })
+  }, [])
+  const toggle = useCallback(() => setDark(!isDark), [isDark, setDark])
+  return { isDark, toggle, setDark }
 }

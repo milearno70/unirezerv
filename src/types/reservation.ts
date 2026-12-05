@@ -17,3 +17,10 @@ export interface Reservation {
   purpose: string
   notes: string
 }
+
+export interface ReservationActionLog {
+  reservationId: string
+  action: 'Submitted' | 'Approved' | 'Rejected' | 'Cancelled'
+  by: string
+  at: string
+}

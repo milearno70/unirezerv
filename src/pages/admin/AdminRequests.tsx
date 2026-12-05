@@ -1,14 +1,13 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth'
+import AsyncState from '../../components/AsyncState'
 import StatusBadge from '../../components/StatusBadge'
-import {
-  approveReservation,
-  getReservations,
-  rejectReservation,
-} from '../../mocks/store'
-import { reservations as mockReservations } from '../../mocks/reservations'
+import { approveReservation, listReservations, rejectReservation } from '../../api/reservations'
+import { invalidateReservationData, queryKeys } from '../../api/queryKeys'
+import { useModalFocusTrap } from '../../hooks/useModalFocusTrap'
 import type { Priority, Reservation } from '../../types/reservation'
 import { findConflicts } from '../../utils/conflicts'
 
@@ -20,14 +19,6 @@ const PRIORITY_ORDER: Record<Priority, number> = {
   P5: 5,
 }
 
-function loadRequests() {
-  try {
-    return { requests: getReservations(), error: false }
-  } catch {
-    return { requests: mockReservations, error: true }
-  }
-}
-
 function AdminRequestsView({
   initialStatus,
   initialRequestId,
@@ -37,7 +28,8 @@ function AdminRequestsView({
 }) {
   const { t } = useTranslation()
   const { user } = useAuth()
-  const [requestState, setRequestState] = useState(loadRequests)
+  const queryClient = useQueryClient()
+  const requestsQuery = useQuery({ queryKey: queryKeys.reservations, queryFn: listReservations })
   const [search, setSearch] = useState('')
   const [priority, setPriority] = useState('')
   const [status, setStatus] = useState(initialStatus)
@@ -46,8 +38,9 @@ function AdminRequestsView({
   const [selectedRequestId, setSelectedRequestId] = useState(initialRequestId)
   const [conflictRequestId, setConflictRequestId] = useState<string | null>(null)
   const [conflictingRequests, setConflictingRequests] = useState<Reservation[]>([])
-  const [storeError, setStoreError] = useState(requestState.error)
-  const requestList = requestState.requests
+  const detailsDialogRef = useRef<HTMLDivElement>(null)
+  const conflictDialogRef = useRef<HTMLDivElement>(null)
+  const requestList = requestsQuery.data ?? []
   const selectedRequest = requestList.find((request) => request.id === selectedRequestId) ?? null
   const conflictRequest = requestList.find((request) => request.id === conflictRequestId) ?? null
   const roomOptions = Array.from(new Set(requestList.map((request) => request.room))).sort((a, b) =>
@@ -79,20 +72,22 @@ function AdminRequestsView({
     setConflictingRequests([])
   }
 
-  const commitDecision = (id: string, decision: 'Approved' | 'Rejected') => {
-    try {
+  const decisionMutation = useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: 'Approved' | 'Rejected' }) => {
       if (!user) throw new Error('AdminRequests requires an authenticated user')
-      const updatedRequests =
-        decision === 'Approved'
-          ? approveReservation(id, user.name)
-          : rejectReservation(id, user.name)
-      setRequestState({ requests: updatedRequests, error: false })
-      setStoreError(false)
+      return decision === 'Approved'
+        ? approveReservation(id, user.name)
+        : rejectReservation(id, user.name)
+    },
+    onSuccess: async () => {
+      await invalidateReservationData(queryClient)
       closeDetails()
       closeConflictConfirmation()
-    } catch {
-      setStoreError(true)
-    }
+    },
+  })
+
+  const commitDecision = (id: string, decision: 'Approved' | 'Rejected') => {
+    decisionMutation.mutate({ id, decision })
   }
 
   const requestApproval = (id: string) => {
@@ -117,12 +112,10 @@ function AdminRequestsView({
   }
 
   const requestRejection = (id: string) => commitDecision(id, 'Rejected')
-  const handleEscape = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') {
-      if (conflictRequestId) closeConflictConfirmation()
-      else closeDetails()
-    }
-  }
+  useModalFocusTrap(detailsDialogRef, closeDetails, Boolean(selectedRequest) && !conflictRequest)
+  useModalFocusTrap(conflictDialogRef, closeConflictConfirmation, Boolean(conflictRequest))
+  if (requestsQuery.isPending) return <AsyncState loading />
+  if (requestsQuery.isError) return <AsyncState loading={false} error={requestsQuery.error} />
 
   return (
     <>
@@ -218,9 +211,14 @@ function AdminRequestsView({
         </label>
       </section>
 
-      {storeError && (
+      {decisionMutation.isPending && (
+        <p role="status" className="font-body text-body-sm text-secondary-text dark:text-navy-muted">
+          {t('loading')}
+        </p>
+      )}
+      {decisionMutation.isError && (
         <p role="alert" className="font-body text-body-sm text-primary dark:text-accent-cyan">
-          {t('storageError')}
+          {t('apiOperationError')}
         </p>
       )}
 
@@ -286,6 +284,7 @@ function AdminRequestsView({
                         <div className="inline-flex items-center gap-xs">
                           <button
                             type="button"
+                            disabled={decisionMutation.isPending}
                             onClick={() => requestApproval(request.id)}
                             className="min-h-[44px] px-sm rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-sm transition-colors whitespace-nowrap"
                           >
@@ -293,6 +292,7 @@ function AdminRequestsView({
                           </button>
                           <button
                             type="button"
+                            disabled={decisionMutation.isPending}
                             onClick={() => requestRejection(request.id)}
                             className="min-h-[44px] px-sm shrink-0 whitespace-nowrap rounded border border-border-subtle dark:border-border-dark text-navy dark:text-on-navy hover:border-primary hover:bg-hover-bg dark:hover:bg-navy font-label text-label-sm transition-colors"
                           >
@@ -334,7 +334,6 @@ function AdminRequestsView({
         <div
           className="fixed inset-0 z-50 bg-navy/60 flex items-center justify-center p-lg"
           role="presentation"
-          onKeyDown={handleEscape}
           onClick={(event) => {
             if (event.target === event.currentTarget) closeDetails()
           }}
@@ -343,6 +342,9 @@ function AdminRequestsView({
             role="dialog"
             aria-modal="true"
             aria-labelledby="admin-modal-title"
+            aria-describedby="admin-modal-description"
+            tabIndex={-1}
+            ref={detailsDialogRef}
             className="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark rounded w-full max-w-md p-lg flex flex-col gap-md"
           >
             <div className="flex items-center justify-between border-b border-border-subtle dark:border-border-dark pb-sm">
@@ -360,7 +362,7 @@ function AdminRequestsView({
                 </span>
               </button>
             </div>
-            <div className="flex flex-col gap-sm text-body-sm text-navy dark:text-on-navy">
+            <div id="admin-modal-description" className="flex flex-col gap-sm text-body-sm text-navy dark:text-on-navy">
               <p>
                 <strong>{t('applicantLbl')}:</strong> {selectedRequest.applicant} ({selectedRequest.department})
               </p>
@@ -386,6 +388,7 @@ function AdminRequestsView({
                 <>
                   <button
                     type="button"
+                    disabled={decisionMutation.isPending}
                     onClick={() => requestApproval(selectedRequest.id)}
                     className="min-h-[44px] px-md rounded bg-primary text-on-primary font-label text-label-lg"
                   >
@@ -393,6 +396,7 @@ function AdminRequestsView({
                   </button>
                   <button
                     type="button"
+                    disabled={decisionMutation.isPending}
                     onClick={() => requestRejection(selectedRequest.id)}
                     className="min-h-[44px] px-md rounded border border-border-subtle dark:border-border-dark text-navy dark:text-on-navy font-label text-label-lg"
                   >
@@ -417,21 +421,25 @@ function AdminRequestsView({
         <div
           className="fixed inset-0 z-[60] bg-navy/60 flex items-center justify-center p-lg"
           role="presentation"
-          onKeyDown={handleEscape}
           onClick={(event) => {
             if (event.target === event.currentTarget) closeConflictConfirmation()
           }}
         >
           <div
-            role="alertdialog"
+            role="dialog"
             aria-modal="true"
             aria-labelledby="conflict-confirm-title"
+            aria-describedby="conflict-confirm-description"
+            tabIndex={-1}
+            ref={conflictDialogRef}
             className="bg-surface dark:bg-navy-elevated border border-primary rounded w-full max-w-lg p-lg flex flex-col gap-md"
           >
             <h2 id="conflict-confirm-title" className="font-title text-title-md text-primary dark:text-accent-cyan">
               {t('conflictTitle')}
             </h2>
-            <p className="font-body text-body-sm text-navy dark:text-on-navy">{t('confirmConflictApproval')}</p>
+            <p id="conflict-confirm-description" className="font-body text-body-sm text-navy dark:text-on-navy">
+              {t('confirmConflictApproval')}
+            </p>
             <ul className="flex flex-col gap-sm">
               {conflictingRequests.map((conflict) => (
                 <li
@@ -456,6 +464,7 @@ function AdminRequestsView({
               </button>
               <button
                 type="button"
+                disabled={decisionMutation.isPending}
                 onClick={() => commitDecision(conflictRequest.id, 'Approved')}
                 className="min-h-[44px] px-md rounded bg-primary text-on-primary font-label text-label-lg"
               >

@@ -1,22 +1,32 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useCallback, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from '../../hooks/useTheme'
-import { LANGUAGES } from '../../i18n'
-import { getPendingReservationCount, subscribeToStore } from '../../mocks/store'
+import { LANGUAGES, type Lang } from '../../i18n'
 import { useAuth } from '../../auth/useAuth'
+import { listLog, listReservations } from '../../api/reservations'
+import { queryKeys } from '../../api/queryKeys'
+import NotificationsModal from '../NotificationsModal'
+import SettingsModal from '../SettingsModal'
+import { countUnreadNotifications, getNotificationItems } from '../../utils/notifications'
+import { updateSettings } from '../../utils/settings'
 
 type Variant = 'user' | 'admin'
+type ModalKind = 'notifications' | 'settings'
+
+const NOTIFICATION_SEEN_KEY = 'unirezerv_notif_seen_v1'
 
 interface NavItem {
   /** i18n açarı (src/i18n/locales/*.json) */
   labelKey: string
   /** Material Symbols ikon adı */
   icon: string
-  to: string
+  to?: string
+  action?: ModalKind
   /** Eyni səhifəyə bir neçə menyu elementi baxanda aktivliyi ayırmaq üçün (?tab=...) */
   tab?: string
-  badge?: 'adminPending' | 'userPending'
+  badge?: 'adminPending' | 'unreadNotifications'
 }
 
 const USER_NAV: NavItem[] = [
@@ -26,7 +36,7 @@ const USER_NAV: NavItem[] = [
   { labelKey: 'navEquipment', icon: 'devices', to: '/reservations', tab: 'equipment' },
   { labelKey: 'navMyRequests', icon: 'list_alt', to: '/my-requests' },
   { labelKey: 'navHistory', icon: 'history', to: '/my-requests', tab: 'history' },
-  { labelKey: 'navNotifications', icon: 'notifications', to: '/notifications', badge: 'userPending' },
+  { labelKey: 'navNotifications', icon: 'notifications', action: 'notifications', badge: 'unreadNotifications' },
 ]
 
 const ADMIN_NAV: NavItem[] = [
@@ -37,8 +47,18 @@ const ADMIN_NAV: NavItem[] = [
   { labelKey: 'navUsers', icon: 'group', to: '/admin/users' },
   { labelKey: 'navPriority', icon: 'low_priority', to: '/admin/priority' },
   { labelKey: 'navReports', icon: 'monitoring', to: '/admin/reports' },
+  { labelKey: 'navNotifications', icon: 'notifications', action: 'notifications', badge: 'unreadNotifications' },
   { labelKey: 'navSettings', icon: 'settings', to: '/admin/settings' },
 ]
+
+function readNotificationSeenAt(): string | null {
+  try {
+    const value = localStorage.getItem(NOTIFICATION_SEEN_KEY)
+    return value && !Number.isNaN(Date.parse(value)) ? value : null
+  } catch {
+    return null
+  }
+}
 
 // Stitch dizaynındakı Tailwind sinifləri (dəyişmədən)
 const NAV_BASE =
@@ -71,25 +91,51 @@ export default function AppLayout({ variant }: { variant: Variant }) {
   const { isDark, toggle } = useTheme()
   const { user, logout } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [activeModal, setActiveModal] = useState<ModalKind | null>(null)
+  const [notificationSeenAt, setNotificationSeenAt] = useState(readNotificationSeenAt)
+  const [notificationError, setNotificationError] = useState<string | null>(null)
   const { pathname, search } = useLocation()
-  const adminPendingCount = useSyncExternalStore(subscribeToStore, () => getPendingReservationCount())
-  const userPendingCount = useSyncExternalStore(subscribeToStore, () =>
-    user ? getPendingReservationCount(user.name) : 0,
-  )
+  const reservationsQuery = useQuery({ queryKey: queryKeys.reservations, queryFn: listReservations })
+  const logsQuery = useQuery({ queryKey: queryKeys.reservationLog, queryFn: listLog })
+  const adminPendingCount = reservationsQuery.data?.filter((reservation) => reservation.status === 'Pending').length ?? 0
+  const closeModal = useCallback(() => {
+    setActiveModal(null)
+    setNotificationError(null)
+  }, [])
+  const openNotifications = useCallback(() => {
+    try {
+      const seenAt = new Date().toISOString()
+      localStorage.setItem(NOTIFICATION_SEEN_KEY, seenAt)
+      setNotificationSeenAt(seenAt)
+      setNotificationError(null)
+    } catch {
+      setNotificationError('notificationStorageError')
+    }
+    setActiveModal('notifications')
+  }, [])
+  const openSettings = useCallback(() => setActiveModal('settings'), [])
 
   const isAdmin = variant === 'admin'
   if (!user) return null
   const nav = isAdmin ? ADMIN_NAV : USER_NAV
   const isSuperadmin = user.role === 'superadmin'
+  const notificationItems = getNotificationItems(user, isAdmin, reservationsQuery.data ?? [], logsQuery.data ?? [])
+  const unreadNotificationCount = countUnreadNotifications(notificationItems, notificationSeenAt)
+  const notificationQueryError = reservationsQuery.error ?? logsQuery.error
 
   const isActive = (item: NavItem) => {
-    if (pathname !== item.to) return false
+    if (!item.to || pathname !== item.to) return false
     const tab = new URLSearchParams(search).get('tab')
     return item.tab ? tab === item.tab : !tab || !nav.some((n) => n.to === item.to && n.tab === tab)
   }
 
   const activeItem = nav.find(isActive)
   const closeSidebar = () => setSidebarOpen(false)
+  const openModal = (kind: ModalKind) => {
+    if (kind === 'notifications') openNotifications()
+    else openSettings()
+    closeSidebar()
+  }
 
   return (
     <div className="min-h-screen flex bg-surface-light dark:bg-navy">
@@ -118,7 +164,7 @@ export default function AppLayout({ variant }: { variant: Variant }) {
             ) : (
               <button
                 type="button"
-                aria-label="Close menu"
+                aria-label={t('closeMenu')}
                 onClick={closeSidebar}
                 className="lg:hidden p-xs rounded-sm text-secondary-text dark:text-navy-muted hover:text-navy dark:hover:text-on-navy shrink-0"
               >
@@ -128,27 +174,21 @@ export default function AppLayout({ variant }: { variant: Variant }) {
           </div>
 
           {/* Əsas naviqasiya */}
-          <nav aria-label={isAdmin ? 'Admin menu' : 'Main menu'} className="p-md flex flex-col gap-xs">
+          <nav aria-label={t(isAdmin ? 'adminMenu' : 'mainMenu')} className="p-md flex flex-col gap-xs">
             {nav.map((item) => {
               const active = isActive(item)
-              const to = item.tab ? `${item.to}?tab=${item.tab}` : item.to
               const badgeCount =
                 item.badge === 'adminPending'
                   ? adminPendingCount
-                  : item.badge === 'userPending'
-                    ? userPendingCount
+                  : item.badge === 'unreadNotifications'
+                    ? unreadNotificationCount
                     : 0
               const showBadge = badgeCount > 0
-              return (
-                <Link
-                  key={item.labelKey + to}
-                  to={to}
-                  onClick={closeSidebar}
-                  aria-current={active ? 'page' : undefined}
-                  className={`${NAV_BASE} ${active ? NAV_ACTIVE : NAV_IDLE} ${
-                    showBadge ? 'justify-between' : ''
-                  }`}
-                >
+              const className = `${NAV_BASE} ${active ? NAV_ACTIVE : NAV_IDLE} ${
+                showBadge ? 'justify-between' : ''
+              }`
+              const contents = (
+                <>
                   <span className="flex items-center gap-sm min-w-0">
                     <Icon name={item.icon} />
                     <span className="min-w-0 leading-snug">{t(item.labelKey)}</span>
@@ -158,6 +198,31 @@ export default function AppLayout({ variant }: { variant: Variant }) {
                       {badgeCount}
                     </span>
                   )}
+                </>
+              )
+              const action = item.action
+              if (action) {
+                return (
+                  <button
+                    key={item.labelKey}
+                    type="button"
+                    onClick={() => openModal(action)}
+                    className={`${className} w-full text-left`}
+                  >
+                    {contents}
+                  </button>
+                )
+              }
+              const to = item.tab ? `${item.to}?tab=${item.tab}` : item.to
+              return (
+                <Link
+                  key={item.labelKey + to}
+                  to={to ?? '#'}
+                  onClick={closeSidebar}
+                  aria-current={active ? 'page' : undefined}
+                  className={className}
+                >
+                  {contents}
                 </Link>
               )
             })}
@@ -184,7 +249,13 @@ export default function AppLayout({ variant }: { variant: Variant }) {
 
           <button
             type="button"
-            onClick={toggle}
+            onClick={() => {
+              try {
+                toggle()
+              } catch {
+                window.alert(t('settingsStorageError'))
+              }
+            }}
             className={`${NAV_BASE} ${NAV_IDLE} justify-between w-full text-left`}
           >
             <span className="flex items-center gap-sm min-w-0">
@@ -197,16 +268,20 @@ export default function AppLayout({ variant }: { variant: Variant }) {
           </button>
 
           {!isAdmin && (
-            <Link to="/settings" className={`${NAV_BASE} ${NAV_IDLE}`}>
+            <button
+              type="button"
+              onClick={openSettings}
+              className={`${NAV_BASE} ${NAV_IDLE} w-full text-left`}
+            >
               <Icon name="settings" />
               <span className="min-w-0 leading-snug">{t('navSettings')}</span>
-            </Link>
+            </button>
           )}
 
           <button
             type="button"
-            onClick={() => {
-              const error = logout()
+            onClick={async () => {
+              const error = await logout()
               if (error) window.alert(t(error))
               window.location.replace('/')
             }}
@@ -225,13 +300,13 @@ export default function AppLayout({ variant }: { variant: Variant }) {
           <div className="flex items-center gap-sm sm:gap-md min-w-0">
             <button
               type="button"
-              aria-label="Open menu"
+              aria-label={t('openMenu')}
               onClick={() => setSidebarOpen(true)}
               className="lg:hidden min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded border border-border-subtle dark:border-border-dark text-navy dark:text-on-navy shrink-0"
             >
               <Icon name="menu" />
             </button>
-            <nav aria-label="Breadcrumb" className="flex items-center gap-xs text-body-sm min-w-0">
+            <nav aria-label={t('breadcrumb')} className="flex items-center gap-xs text-body-sm min-w-0">
               <span className="text-secondary-text dark:text-navy-muted shrink-0">
                 {isAdmin ? 'UniRezerv Admin' : 'UniRezerv'}
               </span>
@@ -260,9 +335,17 @@ export default function AppLayout({ variant }: { variant: Variant }) {
             )}
 
             <select
-              aria-label="Language"
+              aria-label={t('languageLabel')}
               value={i18n.language}
-              onChange={(e) => i18n.changeLanguage(e.target.value)}
+              onChange={(event) => {
+                const language = event.target.value as Lang
+                try {
+                  updateSettings({ language })
+                  void i18n.changeLanguage(language)
+                } catch {
+                  window.alert(t('settingsStorageError'))
+                }
+              }}
               className="h-10 px-sm !pr-sm appearance-none bg-none text-center cursor-pointer rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy font-label text-label-sm text-navy dark:text-on-navy focus:border-primary focus:ring-0"
             >
               {LANGUAGES.map((l) => (
@@ -284,16 +367,17 @@ export default function AppLayout({ variant }: { variant: Variant }) {
               </Link>
             )}
 
-            {!isAdmin && (
-              <Link
-                to="/notifications"
-                aria-label="Notifications"
-                className="relative min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded border border-border-subtle dark:border-border-dark bg-surface dark:bg-navy text-navy dark:text-on-navy hover:border-primary transition-colors"
-              >
+            <button
+              type="button"
+              onClick={openNotifications}
+              aria-label={t('navNotifications')}
+              className="relative min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded border border-border-subtle dark:border-border-dark bg-surface dark:bg-navy text-navy dark:text-on-navy hover:border-primary transition-colors"
+            >
                 <Icon name="notifications" />
-                <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-accent-cyan" />
-              </Link>
-            )}
+                {unreadNotificationCount > 0 && (
+                  <span aria-hidden="true" className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-accent-cyan" />
+                )}
+            </button>
 
             <div className="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-lg shrink-0">
               {user.initials}
@@ -303,9 +387,23 @@ export default function AppLayout({ variant }: { variant: Variant }) {
 
         {/* SƏHİFƏ MƏZMUNU: burada hər səhifə göstərilir */}
         <main className="flex-1 p-md sm:p-lg md:p-xl max-w-[1440px] w-full mx-auto flex flex-col gap-xl">
+          {notificationQueryError && (
+            <p role="alert" className="font-body text-body-sm text-primary dark:text-accent-cyan">
+              {t('dataLoadError')}
+            </p>
+          )}
           <Outlet />
         </main>
       </div>
+      {activeModal === 'notifications' && (
+        <NotificationsModal
+          items={notificationItems}
+          error={notificationError ?? (notificationQueryError ? 'dataLoadError' : null)}
+          loading={reservationsQuery.isPending || logsQuery.isPending}
+          onClose={closeModal}
+        />
+      )}
+      {activeModal === 'settings' && <SettingsModal user={user} onClose={closeModal} />}
     </div>
   )
 }

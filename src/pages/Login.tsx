@@ -15,9 +15,10 @@ type LoginValues = z.infer<typeof loginSchema>
 
 export default function Login() {
   const { t } = useTranslation()
-  const { authError, login } = useAuth()
+  const { authError, authLoading, login } = useAuth()
   const navigate = useNavigate()
   const [loginError, setLoginError] = useState<string | null>(null)
+  const [loginPending, setLoginPending] = useState(false)
   const {
     register,
     handleSubmit,
@@ -27,8 +28,10 @@ export default function Login() {
     formState: { errors },
   } = useForm<LoginValues>({ defaultValues: { email: '', password: '' } })
 
-  const completeLogin = (email: string, password: string) => {
-    const result = login(email, password)
+  const completeLogin = async (email: string, password: string) => {
+    setLoginPending(true)
+    const result = await login(email, password)
+    setLoginPending(false)
     if (!result.success) {
       setLoginError(result.error)
       return
@@ -36,7 +39,7 @@ export default function Login() {
     navigate(result.user.role === 'superadmin' ? '/admin' : '/dashboard', { replace: true })
   }
 
-  const submitForm = (values: LoginValues) => {
+  const submitForm = async (values: LoginValues) => {
     clearErrors()
     setLoginError(null)
     const result = loginSchema.safeParse(values)
@@ -49,7 +52,7 @@ export default function Login() {
       })
       return
     }
-    completeLogin(result.data.email, result.data.password)
+    await completeLogin(result.data.email, result.data.password)
   }
 
   return (
@@ -57,7 +60,7 @@ export default function Login() {
       <div className="w-full max-w-md flex flex-col gap-lg">
         <section className="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark rounded-lg p-xl sm:p-2xl shadow-lg">
           <div className="flex flex-col items-center text-center gap-sm mb-xl">
-            <Link to="/" aria-label="UniRezerv ana səhifə" className="inline-flex items-center gap-sm">
+            <Link to="/" aria-label={t('backHome')} className="inline-flex items-center gap-sm">
               <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
                 <rect width="32" height="32" rx="8" fill="#C62828" />
                 <rect x="7" y="8" width="18" height="16" rx="3" stroke="#FFFFFF" strokeWidth="2" />
@@ -71,17 +74,23 @@ export default function Login() {
           </div>
 
           <form noValidate onSubmit={handleSubmit(submitForm)} className="flex flex-col gap-md">
+            {authLoading && (
+              <p role="status" className="font-body text-body-sm text-secondary-text dark:text-navy-muted">
+                {t('loading')}
+              </p>
+            )}
             <label className="flex flex-col gap-xs">
               <span className="font-label text-label-lg text-navy dark:text-on-navy">{t('loginEmail')}</span>
               <input
                 type="email"
                 autoComplete="username"
                 aria-invalid={Boolean(errors.email)}
+                aria-describedby={errors.email ? 'login-email-error' : undefined}
                 {...register('email')}
                 className="min-h-[44px] w-full rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy px-md py-sm text-body-md text-navy dark:text-on-navy focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               />
               {errors.email && (
-                <span role="alert" className="font-body text-body-sm text-primary">
+                <span id="login-email-error" role="alert" className="font-body text-body-sm text-primary">
                   {t(errors.email.message ?? 'loginEmailInvalid')}
                 </span>
               )}
@@ -93,11 +102,12 @@ export default function Login() {
                 type="password"
                 autoComplete="current-password"
                 aria-invalid={Boolean(errors.password)}
+                aria-describedby={errors.password ? 'login-password-error' : undefined}
                 {...register('password')}
                 className="min-h-[44px] w-full rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy px-md py-sm text-body-md text-navy dark:text-on-navy focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               />
               {errors.password && (
-                <span role="alert" className="font-body text-body-sm text-primary">
+                <span id="login-password-error" role="alert" className="font-body text-body-sm text-primary">
                   {t(errors.password.message ?? 'loginPasswordRequired')}
                 </span>
               )}
@@ -111,9 +121,10 @@ export default function Login() {
 
             <button
               type="submit"
-              className="inline-flex items-center justify-center min-h-[44px] px-lg py-sm rounded bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary font-label text-label-lg transition-colors"
+              disabled={loginPending}
+              className="inline-flex items-center justify-center min-h-[44px] px-lg py-sm rounded bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary font-label text-label-lg transition-colors disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {t('loginSubmit')}
+              {t(loginPending ? 'loading' : 'loginSubmit')}
             </button>
           </form>
         </section>
@@ -125,13 +136,14 @@ export default function Login() {
               <button
                 key={demoUser.role}
                 type="button"
+                disabled={loginPending}
                 onClick={() => {
                   setValue('email', demoUser.email)
                   setValue('password', demoUser.password)
                   setLoginError(null)
-                  completeLogin(demoUser.email, demoUser.password)
+                  void completeLogin(demoUser.email, demoUser.password)
                 }}
-                className="min-h-[44px] p-sm rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy text-left hover:border-primary hover:bg-hover-bg dark:hover:bg-navy-surface-soft transition-colors"
+                className="min-h-[44px] p-sm rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy text-left hover:border-primary hover:bg-hover-bg dark:hover:bg-navy-surface-soft transition-colors disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <span className="block font-label text-label-lg text-navy dark:text-on-navy">
                   {t(`role_${demoUser.role}`)}

@@ -1,13 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 import { useAuth } from '../auth/useAuth'
-import { addReservation, getReservations } from '../mocks/store'
-import { rooms } from '../mocks/rooms'
-import { reservations as mockReservations } from '../mocks/reservations'
-import type { Reservation } from '../types/reservation'
+import AsyncState from '../components/AsyncState'
+import { createReservation, listReservations } from '../api/reservations'
+import type { CreateReservationInput } from '../api/reservations'
+import { invalidateReservationData, queryKeys } from '../api/queryKeys'
+import { listRooms } from '../api/rooms'
 import { findConflicts } from '../utils/conflicts'
 
 function getLocalDate(date: Date) {
@@ -37,36 +39,26 @@ const reservationSchema = z
 
 type FormValues = z.infer<typeof reservationSchema>
 
-function loadReservationStore() {
-  try {
-    return { reservations: getReservations(), unavailable: false }
-  } catch {
-    return { reservations: mockReservations, unavailable: true }
-  }
-}
-
-function nextReservationId(reservationList: readonly Reservation[]) {
-  const highestNumber = reservationList.reduce((highest, reservation) => {
-    const number = /^#UR-(\d+)$/.exec(reservation.id)
-    return number ? Math.max(highest, Number(number[1])) : highest
-  }, 0)
-  return `#UR-${highestNumber + 1}`
-}
-
 export default function NewReservation() {
   const { t } = useTranslation()
   const { user } = useAuth()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [searchParams] = useSearchParams()
   const [today] = useState(() => getLocalDate(new Date()))
-  const [storeState, setStoreState] = useState(loadReservationStore)
-  const [storeError, setStoreError] = useState(storeState.unavailable)
+  const reservationsQuery = useQuery({ queryKey: queryKeys.reservations, queryFn: listReservations })
+  const roomsQuery = useQuery({ queryKey: queryKeys.rooms, queryFn: listRooms })
+  const createMutation = useMutation({
+    mutationFn: createReservation,
+    onSuccess: () => invalidateReservationData(queryClient),
+  })
   const requestedRoom = searchParams.get('room') ?? ''
   const requestedDate = searchParams.get('date') ?? ''
   const requestedStart = searchParams.get('start') ?? ''
   const requestedEnd = searchParams.get('end') ?? ''
-  const defaultRoom = rooms.some((room) => room.name === requestedRoom) ? requestedRoom : rooms[0].name
-  const defaultDate = requestedDate && requestedDate >= today ? requestedDate : today
+  const defaultDate = requestedDate || today
+  const rooms = roomsQuery.data
+  const reservationList = reservationsQuery.data ?? []
 
   const {
     register,
@@ -74,10 +66,11 @@ export default function NewReservation() {
     control,
     setError,
     clearErrors,
+    setValue,
     formState: { errors },
   } = useForm<FormValues>({
     defaultValues: {
-      resource: defaultRoom,
+      resource: '',
       date: defaultDate,
       start: requestedStart || '10:00',
       end: requestedEnd || '12:00',
@@ -86,21 +79,36 @@ export default function NewReservation() {
     },
   })
 
-  const reservationList = storeState.reservations
   const selectedResource = useWatch({ control, name: 'resource' })
   const selectedDate = useWatch({ control, name: 'date' })
   const selectedStart = useWatch({ control, name: 'start' })
   const selectedEnd = useWatch({ control, name: 'end' })
-  const selectedRoom = rooms.find((room) => room.name === selectedResource)
+  const selectedRoom = rooms?.find((room) => room.name === selectedResource)
+  useEffect(() => {
+    if (!rooms?.length) return
+    const hasSelectedRoom = rooms.some((room) => room.name === selectedResource)
+    if (hasSelectedRoom) return
+    const defaultRoom = rooms.some((room) => room.name === requestedRoom)
+      ? requestedRoom
+      : rooms[0].name
+    setValue('resource', defaultRoom)
+  }, [rooms, requestedRoom, selectedResource, setValue])
+
   const invalidInterval = Boolean(selectedStart && selectedEnd && selectedEnd <= selectedStart)
   const conflicts =
     selectedResource && selectedDate && selectedStart && selectedEnd && selectedEnd > selectedStart
       ? findConflicts(selectedResource, selectedDate, selectedStart, selectedEnd, reservationList)
       : []
 
+  if (reservationsQuery.isPending || roomsQuery.isPending) return <AsyncState loading />
+  const queryError = reservationsQuery.error ?? roomsQuery.error
+  if (queryError) return <AsyncState loading={false} error={queryError} />
+  if (!rooms || rooms.length === 0) {
+    return <p role="status" className="font-body text-body-md text-secondary-text dark:text-navy-muted">{t('noRoomsFound')}</p>
+  }
+
   const submitReservation = (values: FormValues) => {
     clearErrors()
-    setStoreError(false)
     if (!user) throw new Error('NewReservation requires an authenticated user')
     if (user.priority === null) return
 
@@ -122,19 +130,13 @@ export default function NewReservation() {
       return
     }
 
-    if (storeState.unavailable) {
-      setStoreError(true)
-      return
-    }
-
     const room = rooms.find((item) => item.name === result.data.resource)
     if (!room) {
       setError('resource', { type: 'manual', message: 'errRequired' })
       return
     }
 
-    const newReservation: Reservation = {
-      id: nextReservationId(reservationList),
+    const newReservation: CreateReservationInput = {
       applicant: user.name,
       department: user.department,
       room: room.name,
@@ -142,18 +144,11 @@ export default function NewReservation() {
       date: result.data.date,
       time: `${result.data.start} – ${result.data.end}`,
       priority: user.priority,
-      status: 'Pending',
       purpose: result.data.purpose,
       notes: result.data.notes.trim(),
     }
 
-    try {
-      setStoreState({ reservations: addReservation(newReservation), unavailable: false })
-      navigate('/my-requests')
-    } catch {
-      setStoreState((current) => ({ ...current, unavailable: true }))
-      setStoreError(true)
-    }
+    createMutation.mutate(newReservation, { onSuccess: () => navigate('/my-requests') })
   }
 
   return (
@@ -185,6 +180,7 @@ export default function NewReservation() {
             <select
               aria-required="true"
               aria-invalid={Boolean(errors.resource)}
+              aria-describedby={errors.resource ? 'reservation-resource-error' : undefined}
               {...register('resource')}
               className="h-12 w-full px-md rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy text-body-md text-navy dark:text-on-navy focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
@@ -195,7 +191,7 @@ export default function NewReservation() {
               ))}
             </select>
             {errors.resource?.message && (
-              <span role="alert" className="text-body-sm text-primary dark:text-accent-cyan">
+              <span id="reservation-resource-error" role="alert" className="text-body-sm text-primary dark:text-accent-cyan">
                 {t(errors.resource.message)}
               </span>
             )}
@@ -209,11 +205,12 @@ export default function NewReservation() {
                 min={today}
                 aria-required="true"
                 aria-invalid={Boolean(errors.date)}
+                aria-describedby={errors.date ? 'reservation-date-error' : undefined}
                 {...register('date')}
                 className="h-12 w-full px-md rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy text-body-md text-navy dark:text-on-navy font-mono tabular-nums focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               />
               {errors.date?.message && (
-                <span role="alert" className="text-body-sm text-primary dark:text-accent-cyan">
+                <span id="reservation-date-error" role="alert" className="text-body-sm text-primary dark:text-accent-cyan">
                   {t(errors.date.message)}
                 </span>
               )}
@@ -225,11 +222,12 @@ export default function NewReservation() {
                 type="time"
                 aria-required="true"
                 aria-invalid={Boolean(errors.start)}
+                aria-describedby={errors.start ? 'reservation-start-error' : undefined}
                 {...register('start')}
                 className="h-12 w-full px-md rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy text-body-md text-navy dark:text-on-navy font-mono tabular-nums focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               />
               {errors.start?.message && (
-                <span role="alert" className="text-body-sm text-primary dark:text-accent-cyan">
+                <span id="reservation-start-error" role="alert" className="text-body-sm text-primary dark:text-accent-cyan">
                   {t(errors.start.message)}
                 </span>
               )}
@@ -241,11 +239,12 @@ export default function NewReservation() {
                 type="time"
                 aria-required="true"
                 aria-invalid={Boolean(errors.end)}
+                aria-describedby={errors.end ? 'reservation-end-error' : undefined}
                 {...register('end')}
                 className="h-12 w-full px-md rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy text-body-md text-navy dark:text-on-navy font-mono tabular-nums focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               />
               {errors.end?.message && (
-                <span role="alert" className="text-body-sm text-primary dark:text-accent-cyan">
+                <span id="reservation-end-error" role="alert" className="text-body-sm text-primary dark:text-accent-cyan">
                   {t(errors.end.message)}
                 </span>
               )}
@@ -258,12 +257,13 @@ export default function NewReservation() {
               type="text"
               aria-required="true"
               aria-invalid={Boolean(errors.purpose)}
+              aria-describedby={errors.purpose ? 'reservation-purpose-error' : undefined}
               placeholder={t('purposePlaceholder')}
               {...register('purpose')}
               className="h-12 w-full px-md rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy text-body-md text-navy dark:text-on-navy focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             />
             {errors.purpose?.message && (
-              <span role="alert" className="text-body-sm text-primary dark:text-accent-cyan">
+              <span id="reservation-purpose-error" role="alert" className="text-body-sm text-primary dark:text-accent-cyan">
                 {t(errors.purpose.message)}
               </span>
             )}
@@ -288,18 +288,18 @@ export default function NewReservation() {
             </Link>
             <button
               type="submit"
-              disabled={user?.priority === null}
+              disabled={user?.priority === null || createMutation.isPending}
               className="inline-flex items-center justify-center gap-sm min-h-[44px] px-xl rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg transition-colors disabled:cursor-not-allowed disabled:opacity-50"
             >
               <span className="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">
                 send
               </span>
-              <span>{t('submitBtn')}</span>
+              <span>{t(createMutation.isPending ? 'loading' : 'submitBtn')}</span>
             </button>
           </div>
-          {storeError && (
+          {createMutation.isError && (
             <p role="alert" className="font-body text-body-sm text-primary dark:text-accent-cyan">
-              {t('storageError')}
+              {t('apiOperationError')}
             </p>
           )}
         </form>
