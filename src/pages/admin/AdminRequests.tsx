@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
+import { useAuth } from '../../auth/useAuth'
 import StatusBadge from '../../components/StatusBadge'
 import {
   approveReservation,
@@ -35,6 +36,7 @@ function AdminRequestsView({
   initialRequestId: string | null
 }) {
   const { t } = useTranslation()
+  const { user } = useAuth()
   const [requestState, setRequestState] = useState(loadRequests)
   const [search, setSearch] = useState('')
   const [priority, setPriority] = useState('')
@@ -79,8 +81,11 @@ function AdminRequestsView({
 
   const commitDecision = (id: string, decision: 'Approved' | 'Rejected') => {
     try {
+      if (!user) throw new Error('AdminRequests requires an authenticated user')
       const updatedRequests =
-        decision === 'Approved' ? approveReservation(id) : rejectReservation(id)
+        decision === 'Approved'
+          ? approveReservation(id, user.name)
+          : rejectReservation(id, user.name)
       setRequestState({ requests: updatedRequests, error: false })
       setStoreError(false)
       closeDetails()

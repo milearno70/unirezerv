@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
+import { useAuth } from '../auth/useAuth'
 import StatusBadge from '../components/StatusBadge'
-import { reservations as mockReservations } from '../mocks/reservations'
-import { mockUser } from '../mocks/users'
-import type { Reservation, ReservationStatus } from '../types/reservation'
+import { getReservations, getStoreVersion, subscribeToStore } from '../mocks/store'
+import type { ReservationStatus } from '../types/reservation'
 
 const AVAILABLE_ROOMS = [
   { name: 'Akt zalı 101', metaKey: 'room101Meta', bookingName: 'Akt zalı 101' },
@@ -20,9 +20,12 @@ function statusIcon(status: ReservationStatus) {
 
 export default function Dashboard() {
   const { t } = useTranslation()
-  const [reservationList] = useState<Reservation[]>(mockReservations)
+  const { user } = useAuth()
+  useSyncExternalStore(subscribeToStore, getStoreVersion)
+  const reservationList = getReservations()
   const [today] = useState(() => new Date().toISOString().slice(0, 10))
-  const userReservations = reservationList.filter((reservation) => reservation.applicant === mockUser.name)
+  if (!user) return null
+  const userReservations = reservationList.filter((reservation) => reservation.applicant === user.name)
   const completedReservations = userReservations.filter(
     (reservation) => reservation.status === 'Approved' && reservation.date < today,
   )
@@ -42,7 +45,9 @@ export default function Dashboard() {
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-md">
         <div className="min-w-0">
-          <h1 className="font-headline text-headline-md text-navy dark:text-on-navy">{t('welcomeTitle')}</h1>
+          <h1 className="font-headline text-headline-md text-navy dark:text-on-navy">
+            {t('welcomeTitle', { name: user.name })}
+          </h1>
           <p className="font-body text-body-md text-secondary-text dark:text-navy-muted mt-xs">
             {t('welcomeSubtitle')}
           </p>

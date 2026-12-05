@@ -3,8 +3,8 @@ import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from '../../hooks/useTheme'
 import { LANGUAGES } from '../../i18n'
-import { mockAdmin, mockUser } from '../../mocks/users'
 import { getPendingReservationCount, subscribeToStore } from '../../mocks/store'
+import { useAuth } from '../../auth/useAuth'
 
 type Variant = 'user' | 'admin'
 
@@ -69,14 +69,18 @@ function Icon({ name, size = 20 }: { name: string; size?: number }) {
 export default function AppLayout({ variant }: { variant: Variant }) {
   const { t, i18n } = useTranslation()
   const { isDark, toggle } = useTheme()
+  const { user, logout } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const { pathname, search } = useLocation()
   const adminPendingCount = useSyncExternalStore(subscribeToStore, () => getPendingReservationCount())
-  const userPendingCount = useSyncExternalStore(subscribeToStore, () => getPendingReservationCount(mockUser.name))
+  const userPendingCount = useSyncExternalStore(subscribeToStore, () =>
+    user ? getPendingReservationCount(user.name) : 0,
+  )
 
   const isAdmin = variant === 'admin'
+  if (!user) return null
   const nav = isAdmin ? ADMIN_NAV : USER_NAV
-  const user = isAdmin ? mockAdmin : mockUser
+  const isSuperadmin = user.role === 'superadmin'
 
   const isActive = (item: NavItem) => {
     if (pathname !== item.to) return false
@@ -96,7 +100,7 @@ export default function AppLayout({ variant }: { variant: Variant }) {
 
       {/* SOL SIDEBAR (250px) */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-50 w-[250px] shrink-0 min-h-screen bg-surface dark:bg-navy-elevated border-r border-border-subtle dark:border-border-dark flex flex-col justify-between lg:translate-x-0 transition-transform duration-surface-enter ${
+        className={`fixed lg:static inset-y-0 left-0 z-50 w-[250px] shrink-0 min-h-screen overflow-y-auto bg-surface dark:bg-navy-elevated border-r border-border-subtle dark:border-border-dark flex flex-col justify-between lg:translate-x-0 transition-transform duration-surface-enter ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -173,7 +177,7 @@ export default function AppLayout({ variant }: { variant: Variant }) {
             <div className="min-w-0">
               <p className="font-label text-label-lg text-navy dark:text-on-navy truncate">{user.name}</p>
               <p className="font-body text-body-sm text-secondary-text dark:text-navy-muted truncate">
-                {user.roleIsKey ? t(user.roleLabel) : user.roleLabel}
+                {t(`role_${user.role}`)}
               </p>
             </div>
           </div>
@@ -199,10 +203,18 @@ export default function AppLayout({ variant }: { variant: Variant }) {
             </Link>
           )}
 
-          <Link to="/" className={`${NAV_BASE} ${NAV_IDLE}`}>
+          <button
+            type="button"
+            onClick={() => {
+              const error = logout()
+              if (error) window.alert(t(error))
+              window.location.replace('/')
+            }}
+            className={`${NAV_BASE} ${NAV_IDLE} w-full text-left`}
+          >
             <Icon name="logout" />
             <span className="min-w-0 leading-snug">{t('navLogout')}</span>
-          </Link>
+          </button>
         </div>
       </aside>
 
@@ -260,15 +272,17 @@ export default function AppLayout({ variant }: { variant: Variant }) {
               ))}
             </select>
 
-            <Link
-              to={isAdmin ? '/dashboard' : '/admin'}
-              className="hidden sm:inline-flex items-center gap-xs px-md min-h-[44px] rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy text-label-lg text-navy dark:text-on-navy hover:border-primary hover:bg-hover-bg transition-colors"
-            >
-              <span className="text-primary dark:text-accent-cyan">
-                <Icon name={isAdmin ? 'person' : 'admin_panel_settings'} size={18} />
-              </span>
-              <span>{t(isAdmin ? 'switchToUser' : 'switchToAdmin')}</span>
-            </Link>
+            {isSuperadmin && (
+              <Link
+                to={isAdmin ? '/dashboard' : '/admin'}
+                className="hidden sm:inline-flex items-center gap-xs px-md min-h-[44px] rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy text-label-lg text-navy dark:text-on-navy hover:border-primary hover:bg-hover-bg transition-colors"
+              >
+                <span className="text-primary dark:text-accent-cyan">
+                  <Icon name={isAdmin ? 'person' : 'admin_panel_settings'} size={18} />
+                </span>
+                <span>{t(isAdmin ? 'switchToUser' : 'switchToAdmin')}</span>
+              </Link>
+            )}
 
             {!isAdmin && (
               <Link

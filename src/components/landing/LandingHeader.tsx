@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../../auth/useAuth'
 
 export default function LandingHeader() {
+  const { user } = useAuth()
   const [scrolled, setScrolled] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
@@ -12,6 +15,9 @@ export default function LandingHeader() {
   }, [])
 
   const closeMobileMenu = () => setMobileMenuOpen(false)
+  const panelPath = user?.role === 'superadmin' ? '/admin' : '/dashboard'
+  const panelLabel = user ? 'Panelə keç' : 'Daxil ol'
+  const panelLink = user ? panelPath : '/login'
 
   return (
     <header
@@ -46,6 +52,12 @@ export default function LandingHeader() {
         </nav>
 
         <div className="flex items-center gap-sm">
+          <Link
+            to={panelLink}
+            className="hidden sm:inline-flex items-center justify-center min-h-[44px] px-md py-sm rounded border border-border-dark text-on-navy hover:bg-navy-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-cyan transition-colors"
+          >
+            <span className="font-label text-label-lg">{panelLabel}</span>
+          </Link>
           <a
             href="#elaqe"
             className="hidden sm:inline-flex items-center justify-center min-h-[44px] px-lg py-sm rounded bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-cyan transition-colors duration-state-change ease-state-change"
@@ -79,6 +91,13 @@ export default function LandingHeader() {
           <a href="#proses" onClick={closeMobileMenu} className="mobile-nav-link min-h-[44px] flex items-center px-md rounded text-body-md text-on-navy hover:bg-navy-surface-soft">Proses</a>
           <a href="#idareetme" onClick={closeMobileMenu} className="mobile-nav-link min-h-[44px] flex items-center px-md rounded text-body-md text-on-navy hover:bg-navy-surface-soft">İdarəetmə</a>
           <a href="#pilot" onClick={closeMobileMenu} className="mobile-nav-link min-h-[44px] flex items-center px-md rounded text-body-md text-on-navy hover:bg-navy-surface-soft">Pilot</a>
+          <Link
+            to={panelLink}
+            onClick={closeMobileMenu}
+            className="mobile-nav-link min-h-[44px] flex items-center px-md rounded text-body-md text-on-navy hover:bg-navy-surface-soft"
+          >
+            {panelLabel}
+          </Link>
           <a href="#elaqe" onClick={closeMobileMenu} className="mobile-nav-link mt-sm inline-flex items-center justify-center min-h-[44px] px-lg rounded bg-primary text-on-primary font-label text-label-lg">Əlaqə</a>
         </nav>
       </div>

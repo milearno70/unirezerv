@@ -3,9 +3,9 @@ import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
+import { useAuth } from '../auth/useAuth'
 import { addReservation, getReservations } from '../mocks/store'
 import { rooms } from '../mocks/rooms'
-import { mockUser } from '../mocks/users'
 import { reservations as mockReservations } from '../mocks/reservations'
 import type { Reservation } from '../types/reservation'
 import { findConflicts } from '../utils/conflicts'
@@ -55,6 +55,7 @@ function nextReservationId(reservationList: readonly Reservation[]) {
 
 export default function NewReservation() {
   const { t } = useTranslation()
+  const { user } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const [today] = useState(() => getLocalDate(new Date()))
@@ -100,6 +101,9 @@ export default function NewReservation() {
   const submitReservation = (values: FormValues) => {
     clearErrors()
     setStoreError(false)
+    if (!user) throw new Error('NewReservation requires an authenticated user')
+    if (user.priority === null) return
+
     const result = reservationSchema.safeParse(values)
     if (!result.success) {
       result.error.issues.forEach((issue) => {
@@ -131,13 +135,13 @@ export default function NewReservation() {
 
     const newReservation: Reservation = {
       id: nextReservationId(reservationList),
-      applicant: mockUser.name,
-      department: 'IT Department',
+      applicant: user.name,
+      department: user.department,
       room: room.name,
       location: room.location,
       date: result.data.date,
       time: `${result.data.start} – ${result.data.end}`,
-      priority: 'P4',
+      priority: user.priority,
       status: 'Pending',
       purpose: result.data.purpose,
       notes: result.data.notes.trim(),
@@ -163,6 +167,12 @@ export default function NewReservation() {
           {t('sampleData')}
         </span>
       </div>
+
+      {user?.priority === null && (
+        <p role="status" className="font-body text-body-sm text-secondary-text dark:text-navy-muted">
+          {t('adminReservationDisabled')}
+        </p>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-xl items-start">
         <form
@@ -278,7 +288,8 @@ export default function NewReservation() {
             </Link>
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-sm min-h-[44px] px-xl rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg transition-colors"
+              disabled={user?.priority === null}
+              className="inline-flex items-center justify-center gap-sm min-h-[44px] px-xl rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg transition-colors disabled:cursor-not-allowed disabled:opacity-50"
             >
               <span className="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">
                 send

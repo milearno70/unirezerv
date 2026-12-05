@@ -1,5 +1,4 @@
 import { reservations } from './reservations'
-import { mockAdmin, mockUser } from './users'
 import type { Reservation } from '../types/reservation'
 
 const STORAGE_KEY = 'unirezerv_state_v1'
@@ -99,16 +98,16 @@ export function addReservation(reservation: Reservation): Reservation[] {
   return updatedReservations
 }
 
-export function cancelReservation(id: string): Reservation[] {
-  return updateReservationStatus(id, 'Cancelled', mockUser.name)
+export function cancelReservation(id: string, actorName: string): Reservation[] {
+  return updateReservationStatus(id, 'Cancelled', actorName)
 }
 
-export function approveReservation(id: string): Reservation[] {
-  return updateReservationStatus(id, 'Approved', mockAdmin.name)
+export function approveReservation(id: string, actorName: string): Reservation[] {
+  return updateReservationStatus(id, 'Approved', actorName)
 }
 
-export function rejectReservation(id: string): Reservation[] {
-  return updateReservationStatus(id, 'Rejected', mockAdmin.name)
+export function rejectReservation(id: string, actorName: string): Reservation[] {
+  return updateReservationStatus(id, 'Rejected', actorName)
 }
 
 export function getReservationLog(): ReservationActionLog[] {

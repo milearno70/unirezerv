@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
+import { useAuth } from '../auth/useAuth'
 import RequestDetailsModal from '../components/RequestDetailsModal'
 import StatusBadge from '../components/StatusBadge'
 import { cancelReservation, getReservations } from '../mocks/store'
-import { mockUser } from '../mocks/users'
 import { reservations as mockReservations } from '../mocks/reservations'
 import type { ReservationStatus } from '../types/reservation'
 
@@ -42,12 +42,13 @@ function RequestsView({
   initialRequestId: string | null
 }) {
   const { t } = useTranslation()
+  const { user } = useAuth()
   const [today] = useState(() => getLocalDate(new Date()))
   const [storeState, setStoreState] = useState(loadRequestState)
   const [selectedFilter, setSelectedFilter] = useState<RequestFilter>(initialFilter)
   const [selectedRequestId, setSelectedRequestId] = useState(initialRequestId)
   const [storeError, setStoreError] = useState(storeState.error)
-  const requests = storeState.requests.filter((request) => request.applicant === mockUser.name)
+  const requests = storeState.requests.filter((request) => request.applicant === user?.name)
   const filteredRequests = requests.filter((request) => {
     if (selectedFilter === 'all') return true
     if (selectedFilter === 'history') {
@@ -57,10 +58,11 @@ function RequestsView({
   })
   const selectedRequest = requests.find((request) => request.id === selectedRequestId) ?? null
   const closeDetails = useCallback(() => setSelectedRequestId(null), [])
+  if (!user) return null
 
   const handleCancel = (id: string) => {
     try {
-      setStoreState({ requests: cancelReservation(id), error: false })
+      setStoreState({ requests: cancelReservation(id, user.name), error: false })
       setStoreError(false)
     } catch {
       setStoreError(true)

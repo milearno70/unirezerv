@@ -1,22 +1,74 @@
-// Müvəqqəti istifadəçilər (Stitch dizaynındakı nümunələr). Sonra giriş sistemi/API ilə əvəz olunacaq.
-export interface CurrentUser {
+import type { Priority } from '../types/reservation'
+
+export type UserRole = 'rector' | 'vice_rector' | 'dean' | 'department' | 'student_org' | 'superadmin'
+
+export const rolePriority: Record<UserRole, Priority | null> = {
+  rector: 'P1',
+  vice_rector: 'P2',
+  dean: 'P3',
+  department: 'P4',
+  student_org: 'P5',
+  superadmin: null,
+}
+
+export interface DemoUser {
   name: string
+  email: string
+  password: string
   initials: string
-  /** i18n açarı və ya sadə mətn */
-  roleLabel: string
-  roleIsKey: boolean
+  department: string
+  role: UserRole
 }
 
-export const mockUser: CurrentUser = {
-  name: 'Emin Məmmədov',
-  initials: 'EM',
-  roleLabel: 'userRole',
-  roleIsKey: true,
-}
+export type AuthUser = Omit<DemoUser, 'password'> & { priority: Priority | null }
 
-export const mockAdmin: CurrentUser = {
-  name: 'Rəşad Quliyev',
-  initials: 'RQ',
-  roleLabel: 'Superadmin',
-  roleIsKey: false,
-}
+export const demoUsers: DemoUser[] = [
+  {
+    name: 'Rəşad Quliyev',
+    email: 'rector@unirezerv.az',
+    password: 'demo123',
+    initials: 'RQ',
+    department: 'Rektorluq',
+    role: 'rector',
+  },
+  {
+    name: 'Nərgiz Əliyeva',
+    email: 'prorektor@unirezerv.az',
+    password: 'demo123',
+    initials: 'NƏ',
+    department: 'Tədris işləri üzrə prorektorluq',
+    role: 'vice_rector',
+  },
+  {
+    name: 'Elvin Məmmədov',
+    email: 'dekan@unirezerv.az',
+    password: 'demo123',
+    initials: 'EM',
+    department: 'Mühəndislik fakültəsi',
+    role: 'dean',
+  },
+  {
+    name: 'Emin Məmmədov',
+    email: 'department@unirezerv.az',
+    password: 'demo123',
+    initials: 'EM',
+    department: 'İT kafedrası',
+    role: 'department',
+  },
+  {
+    name: 'Leyla Həsənova',
+    email: 'students@unirezerv.az',
+    password: 'demo123',
+    initials: 'LH',
+    department: 'Tələbə Gənclər Təşkilatı',
+    role: 'student_org',
+  },
+  {
+    name: 'Kamran Abbasov',
+    email: 'admin@unirezerv.az',
+    password: 'demo123',
+    initials: 'KA',
+    department: 'İnzibati idarəetmə',
+    role: 'superadmin',
+  },
+]

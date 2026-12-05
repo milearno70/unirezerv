@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
+import { useAuth } from './auth/useAuth'
 import AppLayout from './components/layout/AppLayout'
 import Dashboard from './pages/Dashboard'
 import Placeholder from './pages/Placeholder'
@@ -6,8 +8,22 @@ import Landing from './pages/Landing'
 import Reservations from './pages/Reservations'
 import NewReservation from './pages/NewReservation'
 import MyRequests from './pages/MyRequests'
+import Login from './pages/Login'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminRequests from './pages/admin/AdminRequests'
+
+function ProtectedRoute({
+  children,
+  adminOnly = false,
+}: {
+  children: ReactNode
+  adminOnly?: boolean
+}) {
+  const { user } = useAuth()
+  if (!user) return <Navigate to="/login" replace />
+  if (adminOnly && user.role !== 'superadmin') return <Navigate to="/dashboard" replace />
+  return children
+}
 
 /**
  * Stitch ekranları -> marşrutlar
@@ -24,9 +40,10 @@ export default function App() {
     <Routes>
       {/* Landing: öz layout-u olacaq, AppLayout-dan kənardadır */}
       <Route path="/" element={<Landing />} />
+      <Route path="/login" element={<Login />} />
 
       {/* İstifadəçi hissəsi */}
-      <Route element={<AppLayout variant="user" />}>
+      <Route element={<ProtectedRoute><AppLayout variant="user" /></ProtectedRoute>}>
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/reservations" element={<Reservations />} />
         <Route path="/reservations/new" element={<NewReservation />} />
@@ -36,7 +53,7 @@ export default function App() {
       </Route>
 
       {/* Admin hissəsi */}
-      <Route element={<AppLayout variant="admin" />}>
+      <Route element={<ProtectedRoute adminOnly><AppLayout variant="admin" /></ProtectedRoute>}>
         <Route path="/admin" element={<AdminDashboard />} />
         <Route path="/admin/requests" element={<AdminRequests />} />
         <Route path="/admin/users" element={<Placeholder title="Users" source="(dizaynda ayrıca ekran yoxdur)" />} />
