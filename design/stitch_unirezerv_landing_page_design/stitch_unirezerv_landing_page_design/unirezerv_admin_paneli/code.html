@@ -1,0 +1,641 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title data-i18n="pageTitle">UniRezerv — Admin Dashboard</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#C62828',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#A61E1E',
+        'on-primary-hover': '#FFFFFF',
+        'secondary-red': '#E53935',
+        'navy': '#1C1C24',
+        'on-navy': '#FFFFFF',
+        'navy-elevated': '#25252D',
+        'on-navy-elevated': '#FFFFFF',
+        'navy-surface-soft': '#2E2E38',
+        'on-navy-surface-soft': '#FFFFFF',
+        'navy-muted': '#A3A3B2',
+        'accent-cyan': '#FF6B6B',
+        'on-accent-cyan': '#1C1C24',
+        'accent-red': '#FF6B6B',
+        'surface': '#FFFFFF',
+        'on-surface': '#25252D',
+        'surface-light': '#F8F8FA',
+        'on-surface-light': '#25252D',
+        'secondary-text': '#6E6E7B',
+        'border-subtle': '#E5E5EB',
+        'border-light': '#EFEFF4',
+        'border-dark': '#32323D',
+        'blue-tint': '#FCEAEA',
+        'on-blue-tint': '#25252D',
+        'cyan-tint': '#FDE8E8',
+        'on-cyan-tint': '#25252D',
+        'hover-bg': '#FCEAEA',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '14px',
+        'md': '16px',
+        'lg': '18px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        '2xl': '48px',
+        '3xl': '64px',
+        'section': '96px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-hero': ['64px', { lineHeight: '72px', letterSpacing: '-1.5px', fontWeight: '700' }],
+        'display-hero-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.8px', fontWeight: '700' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['28px', { lineHeight: '36px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['16px', { lineHeight: '25px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '1.2px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.5px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface-light dark:bg-navy text-on-surface dark:text-on-navy font-body antialiased">
+  <div class="min-h-[1024px] flex bg-surface-light dark:bg-navy" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <div id="sidebar-backdrop" class="hidden fixed inset-0 z-40 bg-navy/60 lg:hidden"></div>
+
+    <!-- ADMIN LEFT SIDEBAR (250px) -->
+    <aside id="app-sidebar" class="fixed lg:static inset-y-0 left-0 z-50 w-[250px] shrink-0 min-h-[1024px] bg-surface dark:bg-navy-elevated border-r border-border-subtle dark:border-border-dark flex flex-col justify-between -translate-x-full lg:translate-x-0 transition-transform duration-surface-enter" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col">
+        <div class="h-16 px-lg border-b border-border-subtle dark:border-border-dark flex items-center justify-between gap-sm">
+          <a href="AdminDashboard.html" class="flex items-center gap-sm min-w-0">
+            <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true" class="shrink-0">
+              <rect width="32" height="32" rx="8" fill="#C62828"></rect>
+              <rect x="7" y="8" width="18" height="16" rx="3" stroke="#FFFFFF" stroke-width="2"></rect>
+              <path d="M7 13H25" stroke="#FF6B6B" stroke-width="2"></path>
+              <rect x="11" y="16" width="4" height="4" rx="1" fill="#FF6B6B"></rect>
+            </svg>
+            <span class="font-title text-title-lg text-navy dark:text-on-navy truncate">UniRezerv</span>
+          </a>
+          <span class="font-mono text-mono-sm bg-navy text-on-navy dark:bg-primary px-sm py-xs rounded-sm shrink-0">Admin</span>
+        </div>
+
+        <nav aria-label="Admin menu" class="p-md flex flex-col gap-xs">
+          <a href="AdminDashboard.html" class="flex items-center gap-sm px-md py-xs min-h-[44px] rounded bg-blue-tint dark:bg-primary/20 text-primary dark:text-accent-cyan font-label text-label-lg">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">dashboard</span>
+            <span data-i18n="navDashboard" class="min-w-0 leading-snug">Dashboard</span>
+          </a>
+          <a href="../app-admin-reservations/AdminReservationManagement.html" class="flex items-center justify-between gap-sm px-md py-xs min-h-[44px] rounded text-secondary-text dark:text-navy-muted hover:bg-hover-bg dark:hover:bg-navy-surface-soft hover:text-primary dark:hover:text-on-navy font-label text-label-lg transition-colors">
+            <span class="flex items-center gap-sm min-w-0">
+              <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">assignment</span>
+              <span data-i18n="navRequests" class="min-w-0 leading-snug">Requests</span>
+            </span>
+            <span id="sidebar-pending-badge" class="font-mono text-mono-sm bg-cyan-tint dark:bg-accent-cyan/15 text-primary dark:text-accent-cyan px-sm py-xs rounded-full tabular-nums shrink-0">5</span>
+          </a>
+          <a href="../app-reservations/ReservationPage.html" class="flex items-center gap-sm px-md py-xs min-h-[44px] rounded text-secondary-text dark:text-navy-muted hover:bg-hover-bg dark:hover:bg-navy-surface-soft hover:text-primary dark:hover:text-on-navy font-label text-label-lg transition-colors">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">meeting_room</span>
+            <span data-i18n="navRooms" class="min-w-0 leading-snug">Rooms</span>
+          </a>
+          <a href="../app-reservations/ReservationPage.html" class="flex items-center gap-sm px-md py-xs min-h-[44px] rounded text-secondary-text dark:text-navy-muted hover:bg-hover-bg dark:hover:bg-navy-surface-soft hover:text-primary dark:hover:text-on-navy font-label text-label-lg transition-colors">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">devices</span>
+            <span data-i18n="navEquipment" class="min-w-0 leading-snug">Equipment</span>
+          </a>
+          <a href="#users" data-admin-section="users" class="admin-section-link flex items-center gap-sm px-md py-xs min-h-[44px] rounded text-secondary-text dark:text-navy-muted hover:bg-hover-bg dark:hover:bg-navy-surface-soft hover:text-primary dark:hover:text-on-navy font-label text-label-lg transition-colors">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">group</span>
+            <span data-i18n="navUsers" class="min-w-0 leading-snug">Users</span>
+          </a>
+          <a href="#priority" data-admin-section="priority" class="admin-section-link flex items-center gap-sm px-md py-xs min-h-[44px] rounded text-secondary-text dark:text-navy-muted hover:bg-hover-bg dark:hover:bg-navy-surface-soft hover:text-primary dark:hover:text-on-navy font-label text-label-lg transition-colors">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">low_priority</span>
+            <span data-i18n="navPriority" class="min-w-0 leading-snug">Priority System</span>
+          </a>
+          <a href="#reports" data-admin-section="reports" class="admin-section-link flex items-center gap-sm px-md py-xs min-h-[44px] rounded text-secondary-text dark:text-navy-muted hover:bg-hover-bg dark:hover:bg-navy-surface-soft hover:text-primary dark:hover:text-on-navy font-label text-label-lg transition-colors">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">monitoring</span>
+            <span data-i18n="navReports" class="min-w-0 leading-snug">Reports</span>
+          </a>
+          <a href="#settings" data-admin-section="settings" class="admin-section-link flex items-center gap-sm px-md py-xs min-h-[44px] rounded text-secondary-text dark:text-navy-muted hover:bg-hover-bg dark:hover:bg-navy-surface-soft hover:text-primary dark:hover:text-on-navy font-label text-label-lg transition-colors">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">settings</span>
+            <span data-i18n="navSettings" class="min-w-0 leading-snug">Settings</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="p-md border-t border-border-subtle dark:border-border-dark flex flex-col gap-xs">
+        <div class="flex items-center gap-sm px-sm py-sm rounded bg-surface-light dark:bg-navy">
+          <div class="w-9 h-9 rounded-full bg-navy dark:bg-primary text-on-navy flex items-center justify-center font-label text-label-lg shrink-0">RQ</div>
+          <div class="min-w-0">
+            <p class="font-label text-label-lg text-navy dark:text-on-navy truncate">Rəşad Quliyev</p>
+            <p class="font-body text-body-sm text-secondary-text dark:text-navy-muted truncate">Superadmin</p>
+          </div>
+        </div>
+        <button id="theme-toggle" type="button" class="flex items-center justify-between gap-sm px-md py-xs min-h-[44px] rounded text-secondary-text dark:text-navy-muted hover:bg-hover-bg dark:hover:bg-navy-surface-soft hover:text-primary dark:hover:text-on-navy font-label text-label-lg transition-colors w-full text-left">
+          <span class="flex items-center gap-sm min-w-0">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">dark_mode</span>
+            <span data-i18n="themeToggle" class="min-w-0 leading-snug">Dark / Light</span>
+          </span>
+          <span id="theme-label" class="font-mono text-mono-sm text-primary dark:text-accent-cyan shrink-0">Light</span>
+        </button>
+        <a href="../../screens/unirezerv-landing/UniRezervLanding.html" class="flex items-center gap-sm px-md py-xs min-h-[44px] rounded text-secondary-text dark:text-navy-muted hover:bg-hover-bg dark:hover:bg-navy-surface-soft hover:text-primary dark:hover:text-on-navy font-label text-label-lg transition-colors">
+          <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">logout</span>
+          <span data-i18n="navLogout" class="min-w-0 leading-snug">Logout</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="sticky top-0 z-30 min-h-[64px] bg-surface dark:bg-navy-elevated border-b border-border-subtle dark:border-border-dark px-md sm:px-lg py-xs flex items-center justify-between gap-sm sm:gap-md">
+        <div class="flex items-center gap-sm sm:gap-md min-w-0">
+          <button id="sidebar-open" type="button" aria-label="Open menu" class="lg:hidden min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded border border-border-subtle dark:border-border-dark text-navy dark:text-on-navy shrink-0">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu</span>
+          </button>
+          <nav aria-label="Breadcrumb" class="flex items-center gap-xs text-body-sm min-w-0">
+            <span class="text-secondary-text dark:text-navy-muted shrink-0">UniRezerv Admin</span>
+            <span class="text-secondary-text dark:text-navy-muted shrink-0">/</span>
+            <span data-i18n="navDashboard" class="font-label text-label-lg text-navy dark:text-on-navy truncate">Dashboard</span>
+          </nav>
+        </div>
+        <div class="flex items-center gap-sm shrink-0">
+          <select id="lang-switcher" aria-label="Language" class="h-10 px-sm !pr-sm appearance-none bg-none text-center cursor-pointer rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy font-label text-label-sm text-navy dark:text-on-navy focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <option value="en">EN</option>
+            <option value="az">AZ</option>
+            <option value="ru">RU</option>
+          </select>
+          <a href="../app-user-dashboard/UserDashboard.html" class="hidden sm:inline-flex items-center gap-xs px-md min-h-[44px] rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy text-label-lg text-navy dark:text-on-navy hover:border-primary hover:bg-hover-bg dark:hover:bg-navy-surface-soft transition-colors whitespace-nowrap">
+            <span class="material-symbols-outlined text-[18px] text-primary dark:text-accent-cyan shrink-0" aria-hidden="true">person</span>
+            <span data-i18n="switchToUser">Switch to User View</span>
+          </a>
+          <div class="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-lg shrink-0">RQ</div>
+        </div>
+      </header>
+
+      <main class="flex-1 p-lg md:p-xl max-w-[1440px] w-full mx-auto flex flex-col gap-xl">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-md">
+          <div>
+            <h1 data-i18n="adminHeading" class="font-headline text-headline-md text-navy dark:text-on-navy">Admin Dashboard</h1>
+            <p data-i18n="adminSubtitle" class="font-body text-body-md text-secondary-text dark:text-navy-muted mt-xs">University-wide reservation requests and overall resource status.</p>
+          </div>
+          <span data-i18n="sampleData" class="font-mono text-mono-sm text-secondary-text dark:text-navy-muted bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark px-sm py-xs rounded-sm self-start">Sample data</span>
+        </div>
+
+        <!-- 4 Admin KPI Widgets -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-lg">
+          <a href="../app-admin-reservations/AdminReservationManagement.html?status=all" class="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark hover:border-primary hover:bg-hover-bg/40 dark:hover:bg-navy-surface-soft rounded p-lg flex flex-col justify-between gap-sm transition-colors">
+            <span data-i18n="statTotal" class="font-label text-label-sm uppercase text-secondary-text dark:text-navy-muted block leading-snug">Total reservations</span>
+            <p id="admin-stat-total" class="font-headline text-headline-lg text-navy dark:text-on-navy tabular-nums">8</p>
+          </a>
+          <a href="../app-admin-reservations/AdminReservationManagement.html?status=Pending" class="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark hover:border-primary hover:bg-hover-bg/40 dark:hover:bg-navy-surface-soft rounded p-lg flex flex-col justify-between gap-sm transition-colors">
+            <span data-i18n="statPending" class="font-label text-label-sm uppercase text-secondary-text dark:text-navy-muted block leading-snug">Pending requests</span>
+            <p id="admin-stat-pending" class="font-headline text-headline-lg text-primary dark:text-accent-cyan tabular-nums">2</p>
+          </a>
+          <a href="../app-admin-reservations/AdminReservationManagement.html?status=Approved" class="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark hover:border-primary hover:bg-hover-bg/40 dark:hover:bg-navy-surface-soft rounded p-lg flex flex-col justify-between gap-sm transition-colors">
+            <span data-i18n="statApproved" class="font-label text-label-sm uppercase text-secondary-text dark:text-navy-muted block leading-snug">Approved reservations</span>
+            <p id="admin-stat-approved" class="font-headline text-headline-lg text-navy dark:text-on-navy tabular-nums">3</p>
+          </a>
+          <a href="../app-reservations/ReservationPage.html" class="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark hover:border-primary hover:bg-hover-bg/40 dark:hover:bg-navy-surface-soft rounded p-lg flex flex-col justify-between gap-sm transition-colors">
+            <span data-i18n="statResources" class="font-label text-label-sm uppercase text-secondary-text dark:text-navy-muted block leading-snug">Available resources</span>
+            <p class="font-headline text-headline-lg text-navy dark:text-on-navy tabular-nums">12</p>
+          </a>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-xl items-start">
+          <!-- Pending Requests with Approve/Reject -->
+          <section class="lg:col-span-8 bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark rounded overflow-hidden">
+            <div class="p-lg border-b border-border-subtle dark:border-border-dark flex flex-wrap items-center justify-between gap-sm">
+              <h2 data-i18n="pendingQueueTitle" class="font-title text-title-lg text-navy dark:text-on-navy">Pending Requests</h2>
+              <a href="../app-admin-reservations/AdminReservationManagement.html" data-i18n="viewAllRequests" class="font-label text-label-lg text-primary dark:text-accent-cyan hover:underline whitespace-nowrap">View All Requests</a>
+            </div>
+            <div id="admin-pending-list" class="divide-y divide-border-light dark:divide-border-dark">
+              <div class="p-lg flex flex-col sm:flex-row sm:items-center justify-between gap-md">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-sm">
+                    <span class="font-mono text-mono-sm bg-blue-tint dark:bg-primary/25 text-primary dark:text-accent-cyan px-sm py-xs rounded-sm shrink-0">P3</span>
+                    <span class="font-label text-label-lg text-navy dark:text-on-navy">Konfrans zalı 204</span>
+                  </div>
+                  <p class="font-body text-body-sm text-secondary-text dark:text-navy-muted mt-xs">Leyla Həsənova · 2026-12-05 · 11:00 – 13:00</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-sm shrink-0">
+                  <button type="button" class="admin-action-btn min-h-[44px] px-md rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg transition-colors whitespace-nowrap">Approve</button>
+                  <button type="button" class="admin-action-btn shrink-0 whitespace-nowrap min-h-[44px] px-md rounded border border-border-subtle dark:border-border-dark text-navy dark:text-on-navy hover:border-primary hover:bg-hover-bg dark:hover:bg-navy font-label text-label-lg transition-colors">Reject</button>
+                  <a href="../app-admin-reservations/AdminReservationManagement.html" class="inline-flex items-center min-h-[44px] px-sm rounded text-primary dark:text-accent-cyan font-label text-label-lg whitespace-nowrap">Details</a>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Resource Utilization + Recent Activity -->
+          <div class="lg:col-span-4 flex flex-col gap-lg">
+            <section class="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark rounded p-lg flex flex-col gap-md">
+              <h2 data-i18n="utilizationTitle" class="font-title text-title-lg text-navy dark:text-on-navy">Resource Utilization</h2>
+              <div class="flex flex-col gap-sm">
+                <div>
+                  <div class="flex justify-between text-body-sm mb-xs">
+                    <span class="text-navy dark:text-on-navy">Konfrans zalı 204</span>
+                    <span class="font-mono text-primary dark:text-accent-cyan tabular-nums">68%</span>
+                  </div>
+                  <div class="h-2.5 w-full bg-surface-light dark:bg-navy rounded-full overflow-hidden">
+                    <div class="h-full bg-primary rounded-full" style="width: 68%;"></div>
+                  </div>
+                </div>
+                <div>
+                  <div class="flex justify-between text-body-sm mb-xs">
+                    <span class="text-navy dark:text-on-navy">Akt zalı 101</span>
+                    <span class="font-mono text-primary dark:text-accent-cyan tabular-nums">54%</span>
+                  </div>
+                  <div class="h-2.5 w-full bg-surface-light dark:bg-navy rounded-full overflow-hidden">
+                    <div class="h-full bg-primary rounded-full" style="width: 54%;"></div>
+                  </div>
+                </div>
+                <div>
+                  <div class="flex justify-between text-body-sm mb-xs">
+                    <span class="text-navy dark:text-on-navy">Laboratoriya 305</span>
+                    <span class="font-mono text-primary dark:text-accent-cyan tabular-nums">76%</span>
+                  </div>
+                  <div class="h-2.5 w-full bg-surface-light dark:bg-navy rounded-full overflow-hidden">
+                    <div class="h-full bg-accent-cyan rounded-full" style="width: 76%;"></div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark rounded p-lg flex flex-col gap-md">
+              <h2 data-i18n="recentActivityTitle" class="font-title text-title-lg text-navy dark:text-on-navy">Recent Activity</h2>
+              <ul id="admin-activity-list" class="flex flex-col gap-sm text-body-sm text-secondary-text dark:text-navy-muted">
+                <li>#UR-2041 · Konfrans zalı 204 — Approved</li>
+              </ul>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Admin Info Modal -->
+  <div id="admin-info-modal" class="hidden fixed inset-0 z-50 bg-navy/60 flex items-center justify-center p-lg">
+    <div class="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark rounded w-full max-w-md p-lg flex flex-col gap-md">
+      <div class="flex items-center justify-between border-b border-border-subtle dark:border-border-dark pb-sm">
+        <h3 id="admin-info-title" class="font-title text-title-md text-navy dark:text-on-navy">Info</h3>
+        <button id="admin-info-close" type="button" class="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded text-secondary-text dark:text-navy-muted">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <div id="admin-info-body" class="flex flex-col gap-sm text-body-sm text-navy dark:text-on-navy"></div>
+      <div class="flex justify-end pt-sm border-t border-border-light dark:border-border-dark">
+        <button id="admin-info-ok" type="button" data-i18n="closeBtn" class="min-h-[44px] px-md rounded bg-primary text-on-primary font-label text-label-lg">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const html = document.documentElement;
+      const themeToggle = document.getElementById('theme-toggle');
+      const themeLabel = document.getElementById('theme-label');
+      const sidebar = document.getElementById('app-sidebar');
+      const backdrop = document.getElementById('sidebar-backdrop');
+      const openBtn = document.getElementById('sidebar-open');
+      const closeBtn = document.getElementById('sidebar-close');
+      const langSwitcher = document.getElementById('lang-switcher');
+
+      const I18N = {
+        en: {
+          pageTitle: 'UniRezerv — Admin Dashboard',
+          navDashboard: 'Dashboard',
+          navRequests: 'Requests',
+          navRooms: 'Rooms',
+          navEquipment: 'Equipment',
+          navUsers: 'Users',
+          navPriority: 'Priority System',
+          navReports: 'Reports',
+          navSettings: 'Settings',
+          themeToggle: 'Dark / Light',
+          themeLight: 'Light',
+          themeDark: 'Dark',
+          navLogout: 'Logout',
+          switchToUser: 'Switch to User View',
+          sampleData: 'Sample data',
+          adminHeading: 'Admin Dashboard',
+          adminSubtitle: 'University-wide reservation requests and overall resource status.',
+          statTotal: 'Total reservations',
+          statPending: 'Pending requests',
+          statApproved: 'Approved reservations',
+          statResources: 'Available resources',
+          pendingQueueTitle: 'Pending Requests',
+          viewAllRequests: 'View All Requests',
+          utilizationTitle: 'Resource Utilization',
+          recentActivityTitle: 'Recent Activity',
+          approveBtn: 'Approve',
+          rejectBtn: 'Reject',
+          detailsBtn: 'Details',
+          noPending: 'No pending requests at the moment.',
+          statusApproved: 'Approved',
+          statusPending: 'Pending',
+          statusRejected: 'Rejected',
+          statusCancelled: 'Cancelled',
+          closeBtn: 'Close',
+          usersInfo: 'Active university accounts: 142 lecturers, 18 department admins, 1 superadmin.',
+          priorityInfo: 'Priority tiers: P1 (Rectorate) → P2 (Vice-Rectors) → P3 (Deans) → P4 (Departments) → P5 (Student Clubs).',
+          reportsInfo: 'Monthly utilization average: 66%. Highest demand: Laboratoriya 305 and Konfrans zalı 204.',
+          settingsInfo: 'Auto-approval for P1 requests is enabled. Conflict detection is active.'
+        },
+        az: {
+          pageTitle: 'UniRezerv — Admin Paneli',
+          navDashboard: 'Dashboard',
+          navRequests: 'Sorğular',
+          navRooms: 'Zallar',
+          navEquipment: 'Avadanlıqlar',
+          navUsers: 'İstifadəçilər',
+          navPriority: 'Prioritet sistemi',
+          navReports: 'Hesabatlar',
+          navSettings: 'Parametrlər',
+          themeToggle: 'Dark / Light',
+          themeLight: 'İşıqlı',
+          themeDark: 'Qaranlıq',
+          navLogout: 'Çıxış',
+          switchToUser: 'İstifadəçi görünüşü',
+          sampleData: 'Nümunə məlumatları',
+          adminHeading: 'İdarəetmə Paneli',
+          adminSubtitle: 'Universitet üzrə rezervasiya sorğuları və resursların ümumi vəziyyəti.',
+          statTotal: 'Ümumi rezervasiyalar',
+          statPending: 'Gözləyən sorğular',
+          statApproved: 'Təsdiqlənmiş rezervasiyalar',
+          statResources: 'Mövcud resurslar',
+          pendingQueueTitle: 'Təsdiq gözləyən sorğular',
+          viewAllRequests: 'Bütün sorğular',
+          utilizationTitle: 'Resurs yüklənməsi',
+          recentActivityTitle: 'Son fəaliyyət',
+          approveBtn: 'Təsdiqlə',
+          rejectBtn: 'Rədd et',
+          detailsBtn: 'Detallar',
+          noPending: 'Hazırda təsdiq gözləyən sorğu yoxdur.',
+          statusApproved: 'Təsdiqlənib',
+          statusPending: 'Gözləyir',
+          statusRejected: 'Rədd edilib',
+          statusCancelled: 'Ləğv edilib',
+          closeBtn: 'Bağla',
+          usersInfo: 'Aktiv universitet hesabları: 142 müəllim, 18 bölmə admini, 1 superadmin.',
+          priorityInfo: 'Prioritet səviyyələri: P1 (Rektorluq) → P2 (Prorektorlar) → P3 (Dekanlıqlar) → P4 (Kafedralar) → P5 (Tələbə klubları).',
+          reportsInfo: 'Aylıq orta yüklənmə: 66%. Ən yüksək tələbat: Laboratoriya 305 və Konfrans zalı 204.',
+          settingsInfo: 'P1 sorğuları üçün avtomatik təsdiq aktivdir. Toqquşma yoxlaması işləyir.'
+        },
+        ru: {
+          pageTitle: 'UniRezerv — Панель администратора',
+          navDashboard: 'Панель',
+          navRequests: 'Заявки',
+          navRooms: 'Аудитории',
+          navEquipment: 'Оборудование',
+          navUsers: 'Пользователи',
+          navPriority: 'Приоритеты',
+          navReports: 'Отчёты',
+          navSettings: 'Настройки',
+          themeToggle: 'Тёмная / Светлая',
+          themeLight: 'Светлая',
+          themeDark: 'Тёмная',
+          navLogout: 'Выход',
+          switchToUser: 'Режим пользователя',
+          sampleData: 'Демо-данные',
+          adminHeading: 'Панель администратора',
+          adminSubtitle: 'Заявки на бронирование по университету и статус ресурсов.',
+          statTotal: 'Всего бронирований',
+          statPending: 'Ожидающие заявки',
+          statApproved: 'Одобренные брони',
+          statResources: 'Доступные ресурсы',
+          pendingQueueTitle: 'Заявки на рассмотрении',
+          viewAllRequests: 'Все заявки',
+          utilizationTitle: 'Загрузка ресурсов',
+          recentActivityTitle: 'Последняя активность',
+          approveBtn: 'Одобрить',
+          rejectBtn: 'Отклонить',
+          detailsBtn: 'Детали',
+          noPending: 'В данный момент нет ожидающих заявок.',
+          statusApproved: 'Одобрено',
+          statusPending: 'Ожидает',
+          statusRejected: 'Отклонено',
+          statusCancelled: 'Отменено',
+          closeBtn: 'Закрыть',
+          usersInfo: 'Активные аккаунты: 142 преподавателя, 18 администраторов подразделений, 1 суперадмин.',
+          priorityInfo: 'Уровни приоритета: P1 (Ректорат) → P2 (Проректоры) → P3 (Деканаты) → P4 (Кафедры) → P5 (Студклубы).',
+          reportsInfo: 'Средняя загрузка за месяц: 66%. Наибольший спрос: Laboratoriya 305 и Konfrans zalı 204.',
+          settingsInfo: 'Автоодобрение для заявок P1 включено. Проверка конфликтов активна.'
+        }
+      };
+
+      let currentLang = 'en';
+      try {
+        const savedLang = localStorage.getItem('unirezerv_lang_v1');
+        if (savedLang && I18N[savedLang]) currentLang = savedLang;
+      } catch (e) {}
+
+      function t(key) {
+        return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+      }
+
+      function normalizeStatus(s) {
+        if (s === 'Approved' || s === 'Təsdiqlənib' || s === 'Одобрено') return 'Approved';
+        if (s === 'Pending' || s === 'Gözləyir' || s === 'Ожидает') return 'Pending';
+        if (s === 'Rejected' || s === 'Rədd edilib' || s === 'Отклонено') return 'Rejected';
+        if (s === 'Cancelled' || s === 'Ləğv edilib' || s === 'Отменено') return 'Cancelled';
+        return 'Pending';
+      }
+
+      function statusLabel(s) {
+        return t('status' + normalizeStatus(s));
+      }
+
+      const DEFAULT_RESERVATIONS = [
+        { id: '#UR-2045', applicant: 'Rektorluq Aparatı', department: 'Rektorluq', room: 'Akt zalı 101', location: 'Əsas korpus · 1-ci mərtəbə', date: '2026-12-06', time: '10:00 – 12:00', priority: 'P1', status: 'Approved', purpose: 'Academic Council meeting', notes: 'Sound system required' },
+        { id: '#UR-2044', applicant: 'Leyla Həsənova', department: 'Engineering Deanery', room: 'Konfrans zalı 204', location: 'Əsas korpus · 2-ci mərtəbə', date: '2026-12-05', time: '11:00 – 13:00', priority: 'P3', status: 'Pending', purpose: 'Faculty meeting', notes: 'Projector' },
+        { id: '#UR-2042', applicant: 'Emin Məmmədov', department: 'IT Department', room: 'Laboratoriya 305', location: 'Mühəndislik korpusu · 3-cü mərtəbə', date: '2026-12-05', time: '14:00 – 16:00', priority: 'P4', status: 'Pending', purpose: 'Practical lab session', notes: '24 workstations' },
+        { id: '#UR-2041', applicant: 'Emin Məmmədov', department: 'IT Department', room: 'Konfrans zalı 204', location: 'Əsas korpus · 2-ci mərtəbə', date: '2026-12-04', time: '10:00 – 12:00', priority: 'P4', status: 'Approved', purpose: 'Department seminar', notes: 'Projector and Wi-Fi' },
+        { id: '#UR-2039', applicant: 'Tələbə Gənclər Təşkilatı', department: 'Student Organization', room: 'Seminar otağı 408', location: 'B korpusu · 4-cü mərtəbə', date: '2026-12-03', time: '16:00 – 18:00', priority: 'P5', status: 'Rejected', purpose: 'Student club meeting', notes: 'Schedule conflict with priority event' },
+        { id: '#UR-2038', applicant: 'Emin Məmmədov', department: 'IT Department', room: 'Seminar otağı 112', location: 'Əsas korpus · 1-ci mərtəbə', date: '2026-12-08', time: '09:30 – 11:00', priority: 'P4', status: 'Approved', purpose: 'Office hours', notes: 'Projector' },
+        { id: '#UR-2031', applicant: 'Emin Məmmədov', department: 'IT Department', room: 'Akt zalı 101', location: 'Əsas korpus · 1-ci mərtəbə', date: '2026-11-28', time: '15:00 – 17:00', priority: 'P4', status: 'Rejected', purpose: 'Open lecture', notes: 'P1 event scheduled at the same time' },
+        { id: '#UR-2025', applicant: 'Emin Məmmədov', department: 'IT Department', room: 'Təlim zalı 210', location: 'Mühəndislik korpusu · 2-ci mərtəbə', date: '2026-11-22', time: '11:00 – 13:00', priority: 'P4', status: 'Cancelled', purpose: 'Training session', notes: 'Cancelled by applicant' }
+      ];
+
+      function getState() {
+        try {
+          const raw = localStorage.getItem('unirezerv_state_v1');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.length) return parsed;
+          }
+          localStorage.setItem('unirezerv_state_v1', JSON.stringify(DEFAULT_RESERVATIONS));
+        } catch (e) {}
+        return DEFAULT_RESERVATIONS.slice();
+      }
+
+      function saveState(list) {
+        try { localStorage.setItem('unirezerv_state_v1', JSON.stringify(list)); } catch (e) {}
+      }
+
+      function renderAdmin() {
+        const list = getState();
+        const pending = list.filter(function (r) { return normalizeStatus(r.status) === 'Pending'; });
+        const approved = list.filter(function (r) { return normalizeStatus(r.status) === 'Approved'; });
+
+        document.getElementById('admin-stat-total').textContent = String(list.length);
+        document.getElementById('admin-stat-pending').textContent = String(pending.length);
+        document.getElementById('admin-stat-approved').textContent = String(approved.length);
+
+        const sidebarBadge = document.getElementById('sidebar-pending-badge');
+        if (sidebarBadge) sidebarBadge.textContent = String(pending.length);
+
+        const container = document.getElementById('admin-pending-list');
+        if (!pending.length) {
+          container.innerHTML = '<div class="p-lg text-body-sm text-secondary-text dark:text-navy-muted">' + t('noPending') + '</div>';
+        } else {
+          container.innerHTML = pending.map(function (r) {
+            return '<div class="p-lg flex flex-col sm:flex-row sm:items-center justify-between gap-md">' +
+              '<div class="min-w-0">' +
+                '<div class="flex flex-wrap items-center gap-sm">' +
+                  '<span class="font-mono text-mono-sm bg-blue-tint dark:bg-primary/25 text-primary dark:text-accent-cyan px-sm py-xs rounded-sm shrink-0">' + r.priority + '</span>' +
+                  '<span class="font-label text-label-lg text-navy dark:text-on-navy">' + r.room + '</span>' +
+                '</div>' +
+                '<p class="font-body text-body-sm text-secondary-text dark:text-navy-muted mt-xs">' + r.applicant + ' (' + r.department + ') · ' + r.date + ' · ' + r.time + '</p>' +
+              '</div>' +
+              '<div class="flex flex-wrap items-center gap-sm shrink-0">' +
+                '<button type="button" data-id="' + r.id + '" data-act="Approved" class="admin-action-btn min-h-[44px] px-md rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg transition-colors whitespace-nowrap">' + t('approveBtn') + '</button>' +
+                '<button type="button" data-id="' + r.id + '" data-act="Rejected" class="admin-action-btn shrink-0 whitespace-nowrap min-h-[44px] px-md rounded border border-border-subtle dark:border-border-dark text-navy dark:text-on-navy hover:border-primary hover:bg-hover-bg dark:hover:bg-navy font-label text-label-lg transition-colors">' + t('rejectBtn') + '</button>' +
+                '<a href="../app-admin-reservations/AdminReservationManagement.html?id=' + encodeURIComponent(r.id) + '" class="inline-flex items-center min-h-[44px] px-sm rounded text-primary dark:text-accent-cyan font-label text-label-lg whitespace-nowrap">' + t('detailsBtn') + '</a>' +
+              '</div>' +
+            '</div>';
+          }).join('');
+        }
+
+        container.querySelectorAll('.admin-action-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const all = getState();
+            const item = all.find(function (x) { return x.id === btn.dataset.id; });
+            if (item) {
+              item.status = btn.dataset.act;
+              saveState(all);
+              renderAdmin();
+            }
+          });
+        });
+
+        const actEl = document.getElementById('admin-activity-list');
+        if (actEl) {
+          actEl.innerHTML = list.slice(0, 4).map(function (r) {
+            return '<li>' + r.id + ' · ' + r.room + ' — ' + statusLabel(r.status) + '</li>';
+          }).join('');
+        }
+      }
+
+      function applyLanguage(lang) {
+        if (!I18N[lang]) lang = 'en';
+        currentLang = lang;
+        html.lang = lang;
+        try { localStorage.setItem('unirezerv_lang_v1', lang); } catch (e) {}
+        if (langSwitcher) langSwitcher.value = lang;
+
+        document.querySelectorAll('[data-i18n]').forEach(function (el) {
+          const key = el.getAttribute('data-i18n');
+          if (I18N[lang][key]) el.textContent = I18N[lang][key];
+        });
+        document.title = t('pageTitle');
+        if (themeLabel) themeLabel.textContent = html.classList.contains('dark') ? t('themeDark') : t('themeLight');
+        renderAdmin();
+      }
+
+      if (langSwitcher) {
+        langSwitcher.addEventListener('change', function () {
+          applyLanguage(langSwitcher.value);
+        });
+      }
+
+      const infoModal = document.getElementById('admin-info-modal');
+      const infoTitle = document.getElementById('admin-info-title');
+      const infoBody = document.getElementById('admin-info-body');
+      const infoClose = document.getElementById('admin-info-close');
+      const infoOk = document.getElementById('admin-info-ok');
+      document.querySelectorAll('.admin-section-link').forEach(function (link) {
+        link.addEventListener('click', function (e) {
+          e.preventDefault();
+          const sec = link.dataset.adminSection;
+          const titleKey = 'nav' + sec.charAt(0).toUpperCase() + sec.slice(1);
+          if (infoTitle) infoTitle.textContent = t(titleKey);
+          if (infoBody) infoBody.innerHTML = '<p>' + t(sec + 'Info') + '</p>';
+          if (infoModal) infoModal.classList.remove('hidden');
+        });
+      });
+      if (infoClose) infoClose.addEventListener('click', function () { infoModal.classList.add('hidden'); });
+      if (infoOk) infoOk.addEventListener('click', function () { infoModal.classList.add('hidden'); });
+
+      function applyTheme(isDark) {
+        html.classList.toggle('dark', isDark);
+        if (themeLabel) themeLabel.textContent = isDark ? t('themeDark') : t('themeLight');
+        try { localStorage.setItem('unirezerv-theme', isDark ? 'dark' : 'light'); } catch (e) {}
+      }
+      try { if (localStorage.getItem('unirezerv-theme') === 'dark') applyTheme(true); } catch (e) {}
+      if (themeToggle) themeToggle.addEventListener('click', function () { applyTheme(!html.classList.contains('dark')); });
+
+      function toggleSidebar(show) {
+        if (!sidebar || !backdrop) return;
+        sidebar.classList.toggle('-translate-x-full', !show);
+        backdrop.classList.toggle('hidden', !show);
+      }
+      if (openBtn) openBtn.addEventListener('click', function () { toggleSidebar(true); });
+      if (closeBtn) closeBtn.addEventListener('click', function () { toggleSidebar(false); });
+      if (backdrop) backdrop.addEventListener('click', function () { toggleSidebar(false); });
+
+      applyLanguage(currentLang);
+    })();
+  </script>
+
+
+</body></html>
