@@ -400,11 +400,14 @@ app.MapPost("/api/change-requests/{id:guid}/decision", async (Guid id, ChangeDec
 
 app.MapGet("/api/reservation-log", async (AppDb db, ClaimsPrincipal p) =>
 {
-    var role = p.FindFirstValue(ClaimTypes.Role);
     var actor = p.FindFirstValue(JwtRegisteredClaimNames.Sub);
     var query = db.AuditEntries.Where(x => x.Entity == "Booking").AsQueryable();
-    if (role is not (Roles.Admin or Roles.Rector or Roles.ViceRector or Roles.GeneralSupervisor))
-        query = query.Where(x => x.ActorId.ToString() == actor);
+    if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "calendar.read.all"))
+    {
+        var unit = p.FindFirstValue("orgUnitId");
+        var visibleBookingIds = db.Bookings.Where(x => x.CreatedById.ToString() == actor || (unit != null && x.OrgUnitId.ToString() == unit)).Select(x => x.Id.ToString());
+        query = query.Where(x => x.ActorId.ToString() == actor || visibleBookingIds.Contains(x.EntityId));
+    }
     return Results.Ok(await query.OrderByDescending(x => x.CreatedAt).Take(1000)
         .Select(x => new { reservationId = x.EntityId, action = x.Action.EndsWith("submitted") ? "Submitted" : x.Action.EndsWith("approved") ? "Approved" : x.Action.EndsWith("rejected") ? "Rejected" : x.Action.EndsWith("cancelled") ? "Cancelled" : "Updated", by = x.ActorName, at = x.CreatedAt })
         .ToListAsync());
