@@ -42,4 +42,4 @@ For direct development, start only PostgreSQL with `docker compose up -d db`, se
 
 ## Automated validation
 
-`scripts/api-smoke-test.mjs` exercises the PostgreSQL-backed login, role administration, user creation, booking, calendar, approval, tasks, reports, notifications and audit flow. GitHub Actions runs it after frontend and backend build jobs.
+`scripts/api-smoke-test.mjs` exercises PostgreSQL-backed login, role administration, user creation, booking, calendar, approval, tasks, reports, notifications and audit. `scripts/ui-e2e-test.mjs` verifies administrator login and the hall, user, role, calendar, task, change-request and audit screens in a real browser. GitHub Actions runs both after frontend and backend build jobs.
