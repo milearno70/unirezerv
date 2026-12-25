@@ -6,6 +6,7 @@ import { demoUsers } from '../../mocks/users'
 
 type Role = { key: string; name: string; permissions: string[] }
 type Unit = { id: string; name: string; type: string }
+type PriorityItem = { code: string; label: string; rank: number }
 type User = { id: string; fullName: string; email: string; role: string; priority: string | null; orgUnitId: string | null; isActive: boolean }
 const priorities = ['P1','P2','P3','P4','P5']
 const demoRoles: Role[] = [
@@ -25,6 +26,7 @@ export default function AdminUsers() {
   }})
   const rolesQuery = useQuery({ queryKey:['admin-roles'], queryFn: () => isMockApi ? Promise.resolve(demoRoles) : requestApi<Role[]>('/api/admin/roles') })
   const unitsQuery = useQuery({ queryKey:['org-units'], queryFn: () => isMockApi ? Promise.resolve([] as Unit[]) : requestApi<Unit[]>('/api/org-units') })
+  const prioritiesQuery = useQuery({queryKey:['admin-priorities'],queryFn:()=>isMockApi?Promise.resolve([{code:'P1',label:'Rektorluq',rank:1},{code:'P2',label:'Prorektorluqlar',rank:2},{code:'P3',label:'Dekanlıqlar',rank:3},{code:'P4',label:'Kafedra və şöbələr',rank:4},{code:'P5',label:'Tələbə təşkilatları',rank:5}] as PriorityItem[]):requestApi<PriorityItem[]>('/api/priorities')})
   const createMutation = useMutation({
     mutationFn: () => requestApi<User>('/api/users',{method:'POST',body:JSON.stringify({ fullName:newUser.fullName, email:newUser.email, temporaryPassword:newUser.password, role:newUser.role, priority:newUser.priority || null, orgUnitId:newUser.orgUnitId || null })}),
     onSuccess: () => { setNewUser({fullName:'',email:'',password:'',role:'department',priority:'P4',orgUnitId:''}); void client.invalidateQueries({queryKey:['admin-users']}) },
@@ -34,10 +36,11 @@ export default function AdminUsers() {
     onSuccess: () => { setEdits({}); void client.invalidateQueries({queryKey:['admin-users']}) },
   })
   const visible = useMemo(() => (usersQuery.data ?? []).filter(u => (!roleFilter || u.role === roleFilter) && `${u.fullName} ${u.email}`.toLocaleLowerCase().includes(search.toLocaleLowerCase())),[usersQuery.data,roleFilter,search])
-  if (usersQuery.isPending || rolesQuery.isPending || unitsQuery.isPending) return <p className="p-lg">Yüklənir…</p>
-  if (usersQuery.isError || rolesQuery.isError || unitsQuery.isError) return <p role="alert" className="p-lg text-primary">İstifadəçi və rol məlumatları API-dən yüklənmədi. Backend və administrator tokenini yoxlayın.</p>
+  if (usersQuery.isPending || rolesQuery.isPending || unitsQuery.isPending || prioritiesQuery.isPending) return <p className="p-lg">Yüklənir…</p>
+  if (usersQuery.isError || rolesQuery.isError || unitsQuery.isError || prioritiesQuery.isError) return <p role="alert" className="p-lg text-primary">İstifadəçi və rol məlumatları API-dən yüklənmədi. Backend və administrator tokenini yoxlayın.</p>
   const roles = rolesQuery.data ?? []
   const units = unitsQuery.data ?? []
+  const priorities = prioritiesQuery.data ?? []
   return <>
     <AdminPageHeader titleKey="usersHeading" subtitleKey="usersSubtitle" />
     {isMockApi && <p className="text-sm text-amber-700">Demo rejimi: real istifadəçi idarəetməsi üçün .env-də VITE_API_BASE_URL təyin edin.</p>}
@@ -48,7 +51,7 @@ export default function AdminUsers() {
         <input required type="email" value={newUser.email} onChange={e=>setNewUser({...newUser,email:e.target.value})} placeholder="E-poçt" className="h-11 rounded border border-border-subtle bg-surface-light dark:bg-navy px-md" />
         <input required minLength={12} type="password" value={newUser.password} onChange={e=>setNewUser({...newUser,password:e.target.value})} placeholder="Müvəqqəti şifrə (12+ simvol)" className="h-11 rounded border border-border-subtle bg-surface-light dark:bg-navy px-md" />
         <select value={newUser.role} onChange={e=>setNewUser({...newUser,role:e.target.value})} className="h-11 rounded border border-border-subtle bg-surface-light dark:bg-navy px-md">{roles.map(r=><option key={r.key} value={r.key}>{r.name}</option>)}</select>
-        <select value={newUser.priority} onChange={e=>setNewUser({...newUser,priority:e.target.value})} className="h-11 rounded border border-border-subtle bg-surface-light dark:bg-navy px-md"><option value="">Prioritet yoxdur</option>{priorities.map(p=><option key={p}>{p}</option>)}</select>
+        <select value={newUser.priority} onChange={e=>setNewUser({...newUser,priority:e.target.value})} className="h-11 rounded border border-border-subtle bg-surface-light dark:bg-navy px-md"><option value="">Prioritet yoxdur</option>{priorities.map(p=><option key={p.code} value={p.code}>{p.code} · {p.label}</option>)}</select>
         <select value={newUser.orgUnitId} onChange={e=>setNewUser({...newUser,orgUnitId:e.target.value})} className="h-11 rounded border border-border-subtle bg-surface-light dark:bg-navy px-md"><option value="">Struktur bölmə seçin</option>{units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>
         <button type="submit" disabled={createMutation.isPending || isMockApi} className="min-h-11 rounded bg-primary text-on-primary px-lg disabled:opacity-50">İstifadəçi əlavə et</button>
       </form>
