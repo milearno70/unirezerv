@@ -19,6 +19,7 @@ const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'))
 const AdminPriority = lazy(() => import('./pages/admin/AdminPriority'))
 const AdminReports = lazy(() => import('./pages/admin/AdminReports'))
 const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'))
+const AdminHalls = lazy(() => import('./pages/admin/AdminHalls'))
 const TaskBoard = lazy(() => import('./pages/TaskBoard'))
 const CalendarPage = lazy(() => import('./pages/CalendarPage'))
 
@@ -72,6 +73,7 @@ export default function App() {
             <Route path="/admin/priority" element={<AdminPriority />} />
             <Route path="/admin/reports" element={<AdminReports />} />
             <Route path="/admin/settings" element={<AdminSettings />} />
+            <Route path="/admin/halls" element={<AdminHalls />} />
           </Route>
 
           <Route path="*" element={<NotFound />} />
