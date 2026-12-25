@@ -25,7 +25,11 @@ const reservationSchema = z
     date: z.string().min(1, 'errRequired'),
     start: z.string().min(1, 'errRequired'),
     end: z.string().min(1, 'errRequired'),
+    eventName: z.string().trim().min(1, 'errRequired'),
     purpose: z.string().trim().min(1, 'errRequired'),
+    attendeeCount: z.coerce.number().int().min(1),
+    needsSound: z.boolean(),
+    needsMedia: z.boolean(),
     notes: z.string(),
   })
   .superRefine((values, context) => {
@@ -74,7 +78,11 @@ export default function NewReservation() {
       date: defaultDate,
       start: requestedStart || '10:00',
       end: requestedEnd || '12:00',
+      eventName: '',
       purpose: '',
+      attendeeCount: 1,
+      needsSound: false,
+      needsMedia: false,
       notes: '',
     },
   })
@@ -122,6 +130,7 @@ export default function NewReservation() {
           field === 'start' ||
           field === 'end' ||
           field === 'purpose' ||
+          field === 'eventName' ||
           field === 'notes'
         ) {
           setError(field, { type: 'manual', message: issue.message })
@@ -144,7 +153,11 @@ export default function NewReservation() {
       date: result.data.date,
       time: `${result.data.start} – ${result.data.end}`,
       priority: user.priority,
+      eventName: result.data.eventName,
       purpose: result.data.purpose,
+      attendeeCount: result.data.attendeeCount,
+      needsSound: result.data.needsSound,
+      needsMedia: result.data.needsMedia,
       notes: result.data.notes.trim(),
     }
 
@@ -248,6 +261,29 @@ export default function NewReservation() {
                   {t(errors.end.message)}
                 </span>
               )}
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-md">
+            <label className="flex flex-col gap-xs">
+              <span className="font-label text-label-lg text-navy dark:text-on-navy">Tədbirin adı</span>
+              <input type="text" required {...register('eventName')} placeholder="Məsələn, elmi seminar" className="h-12 w-full px-md rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy text-body-md text-navy dark:text-on-navy focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary" />
+              {errors.eventName?.message && <span role="alert" className="text-body-sm text-primary">{t(errors.eventName.message)}</span>}
+            </label>
+            <label className="flex flex-col gap-xs">
+              <span className="font-label text-label-lg text-navy dark:text-on-navy">İştirakçı sayı</span>
+              <input type="number" min="1" step="1" required {...register('attendeeCount')} className="h-12 w-full px-md rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy text-body-md text-navy dark:text-on-navy focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary" />
+            </label>
+          </div>
+
+          <div className="flex flex-wrap gap-lg">
+            <label className="inline-flex items-center gap-sm text-body-md text-navy dark:text-on-navy">
+              <input type="checkbox" {...register('needsSound')} className="h-4 w-4 rounded border-border-subtle text-primary focus:ring-primary" />
+              Səs sistemi tələb olunur
+            </label>
+            <label className="inline-flex items-center gap-sm text-body-md text-navy dark:text-on-navy">
+              <input type="checkbox" {...register('needsMedia')} className="h-4 w-4 rounded border-border-subtle text-primary focus:ring-primary" />
+              Media/fotoqraf dəstəyi tələb olunur
             </label>
           </div>
 

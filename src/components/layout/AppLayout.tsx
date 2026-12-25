@@ -35,6 +35,7 @@ const USER_NAV: NavItem[] = [
   { labelKey: 'navRooms', icon: 'meeting_room', to: '/reservations', tab: 'rooms' },
   { labelKey: 'navEquipment', icon: 'devices', to: '/reservations', tab: 'equipment' },
   { labelKey: 'navMyRequests', icon: 'list_alt', to: '/my-requests' },
+  { labelKey: 'navTasks', icon: 'task_alt', to: '/tasks' },
   { labelKey: 'navHistory', icon: 'history', to: '/my-requests', tab: 'history' },
   { labelKey: 'navNotifications', icon: 'notifications', action: 'notifications', badge: 'unreadNotifications' },
 ]
@@ -42,6 +43,7 @@ const USER_NAV: NavItem[] = [
 const ADMIN_NAV: NavItem[] = [
   { labelKey: 'navDashboard', icon: 'dashboard', to: '/admin' },
   { labelKey: 'navRequests', icon: 'assignment', to: '/admin/requests', badge: 'adminPending' },
+  { labelKey: 'navTasks', icon: 'task_alt', to: '/tasks' },
   { labelKey: 'navRooms', icon: 'meeting_room', to: '/reservations', tab: 'rooms' },
   { labelKey: 'navEquipment', icon: 'devices', to: '/reservations', tab: 'equipment' },
   { labelKey: 'navUsers', icon: 'group', to: '/admin/users' },
