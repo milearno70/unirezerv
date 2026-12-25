@@ -19,19 +19,28 @@ const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'))
 const AdminPriority = lazy(() => import('./pages/admin/AdminPriority'))
 const AdminReports = lazy(() => import('./pages/admin/AdminReports'))
 const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'))
+const AdminHalls = lazy(() => import('./pages/admin/AdminHalls'))
 const TaskBoard = lazy(() => import('./pages/TaskBoard'))
+const CalendarPage = lazy(() => import('./pages/CalendarPage'))
 
 function ProtectedRoute({
   children,
   adminOnly = false,
+  approverOnly = false,
+  reportOnly = false,
 }: {
   children: ReactNode
   adminOnly?: boolean
+  approverOnly?: boolean
+  reportOnly?: boolean
 }) {
   const { user, authLoading } = useAuth()
   if (authLoading) return <PageLoader />
   if (!user) return <Navigate to="/login" replace />
+  const hasPermission = (permission:string) => user.permissions?.includes('*') || user.permissions?.includes(permission)
   if (adminOnly && user.role !== 'superadmin') return <Navigate to="/dashboard" replace />
+  if (approverOnly && !hasPermission('reservations.approve')) return <Navigate to="/dashboard" replace />
+  if (reportOnly && !hasPermission('reports.read') && !hasPermission('reports.read.unit')) return <Navigate to="/dashboard" replace />
   return children
 }
 
@@ -60,15 +69,19 @@ export default function App() {
             <Route path="/reservations/new" element={<NewReservation />} />
             <Route path="/my-requests" element={<MyRequests />} />
             <Route path="/tasks" element={<TaskBoard />} />
+            <Route path="/calendar" element={<CalendarPage />} />
           </Route>
 
-          <Route element={<ProtectedRoute adminOnly><AppLayout variant="admin" /></ProtectedRoute>}>
+          <Route element={<ProtectedRoute approverOnly><AppLayout variant="admin" /></ProtectedRoute>}>
+            <Route path="/admin/calendar" element={<CalendarPage />} />
+            <Route path="/admin/tasks" element={<TaskBoard />} />
             <Route path="/admin" element={<AdminDashboard />} />
             <Route path="/admin/requests" element={<AdminRequests />} />
-            <Route path="/admin/users" element={<AdminUsers />} />
-            <Route path="/admin/priority" element={<AdminPriority />} />
-            <Route path="/admin/reports" element={<AdminReports />} />
-            <Route path="/admin/settings" element={<AdminSettings />} />
+            <Route path="/admin/users" element={<ProtectedRoute adminOnly><AdminUsers /></ProtectedRoute>} />
+            <Route path="/admin/priority" element={<ProtectedRoute adminOnly><AdminPriority /></ProtectedRoute>} />
+            <Route path="/admin/reports" element={<ProtectedRoute reportOnly><AdminReports /></ProtectedRoute>} />
+            <Route path="/admin/settings" element={<ProtectedRoute adminOnly><AdminSettings /></ProtectedRoute>} />
+            <Route path="/admin/halls" element={<ProtectedRoute adminOnly><AdminHalls /></ProtectedRoute>} />
           </Route>
 
           <Route path="*" element={<NotFound />} />

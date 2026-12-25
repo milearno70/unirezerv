@@ -1,6 +1,6 @@
 export type ReservationStatus = 'Approved' | 'Pending' | 'Rejected' | 'Cancelled'
 
-export type Priority = 'P1' | 'P2' | 'P3' | 'P4' | 'P5'
+export type Priority = string
 
 export interface Reservation {
   id: string
@@ -16,6 +16,11 @@ export interface Reservation {
   status: ReservationStatus
   purpose: string
   notes: string
+  eventName?: string
+  attendeeCount?: number
+  needsSound?: boolean
+  needsMedia?: boolean
+  hallId?: string
 }
 
 export interface ReservationActionLog {

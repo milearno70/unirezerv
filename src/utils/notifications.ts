@@ -8,7 +8,10 @@ export interface NotificationItem {
   date: string
   status: ReservationStatus
   at?: string
-  kind: 'status' | 'pending'
+  kind: 'status' | 'pending' | 'system'
+  title?: string
+  message?: string
+  readAt?: string | null
 }
 
 function latestLogTime(logs: ReservationActionLog[], reservationId: string): string | undefined {
@@ -73,6 +76,5 @@ export function getNotificationItems(
 }
 
 export function countUnreadNotifications(items: NotificationItem[], seenAt: string | null): number {
-  if (!seenAt) return items.filter((item) => item.at !== undefined).length
-  return items.filter((item) => item.at !== undefined && item.at > seenAt).length
+  return items.filter((item) => item.kind === 'system' ? !item.readAt : (!seenAt ? item.at !== undefined : item.at !== undefined && item.at > seenAt)).length
 }

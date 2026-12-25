@@ -315,5 +315,16 @@
   "adminServerDescription": "The system is designed to run on university-owned servers and keep data managed internally.",
   "hallDetailsPending": "Building and floor to be confirmed",
   "hallEquipmentPending": "Equipment details to be confirmed",
-  "capacityPending": "Capacity to be confirmed"
+  "capacityPending": "Capacity to be confirmed",
+  "navTasks": "Tasks",
+  "tasksSubtitle": "Coordination and technical preparation tasks for approved events.",
+  "navCalendar": "Calendar",
+  "navManageHalls": "Manage halls",
+  "role_vice_rector_facilities": "Vice Rector for Finance and Facilities",
+  "role_coordinator": "Event Coordinator",
+  "role_sound_operator": "Sound Operator",
+  "role_media_coordinator": "Media Coordinator",
+  "role_room_supervisor": "Room Supervisor",
+  "role_general_supervisor": "General Supervisor",
+  "role_facilities": "Facilities and Technical Services"
 }

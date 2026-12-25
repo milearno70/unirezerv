@@ -314,5 +314,16 @@
   "adminServerDescription": "Sistem universitetin öz serverində işləmək və məlumatları daxildə idarə etmək üçün nəzərdə tutulub.",
   "hallDetailsPending": "Bina və mərtəbə dəqiqləşdirilməlidir",
   "hallEquipmentPending": "Avadanlıq məlumatı dəqiqləşdirilməlidir",
-  "capacityPending": "Tutum dəqiqləşdirilməlidir"
+  "capacityPending": "Tutum dəqiqləşdirilməlidir",
+  "navTasks": "Tapşırıqlar",
+  "tasksSubtitle": "Tədbirlərin koordinasiyası və texniki hazırlıq tapşırıqları.",
+  "navCalendar": "Təqvim",
+  "navManageHalls": "Zalları idarə et",
+  "role_vice_rector_facilities": "Maliyyə və təsərrüfat işləri üzrə prorektor",
+  "role_coordinator": "Tədbir koordinatoru",
+  "role_sound_operator": "Səs sistemi üzrə məsul şəxs",
+  "role_media_coordinator": "Media üzrə məsul şəxs",
+  "role_room_supervisor": "Zal nəzarətçisi",
+  "role_general_supervisor": "Ümumi nəzarətçi",
+  "role_facilities": "Təsərrüfat və texniki xidmət"
 }

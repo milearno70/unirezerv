@@ -9,6 +9,7 @@ interface NotificationsModalProps {
   error?: string | null
   loading?: boolean
   onClose: () => void
+  onMarkRead?: (id: string) => void
 }
 
 const STATUS_KEYS = {
@@ -18,7 +19,7 @@ const STATUS_KEYS = {
   Cancelled: 'statusCancelled',
 } as const
 
-export default function NotificationsModal({ items, error, loading = false, onClose }: NotificationsModalProps) {
+export default function NotificationsModal({ items, error, loading = false, onClose, onMarkRead }: NotificationsModalProps) {
   const { t } = useTranslation()
   const dialogRef = useRef<HTMLDivElement>(null)
   useModalFocusTrap(dialogRef, onClose)
@@ -71,6 +72,13 @@ export default function NotificationsModal({ items, error, loading = false, onCl
                 key={item.id}
                 className="p-sm rounded bg-surface-light dark:bg-navy border border-border-subtle dark:border-border-dark"
               >
+                {item.kind === 'system' ? (
+                  <>
+                    <p className="font-label text-label-lg">{item.title}</p>
+                    <p className="text-secondary-text dark:text-navy-muted mt-xs">{item.message}</p>
+                    <div className="flex items-center justify-between gap-sm mt-sm"><span className="text-xs text-secondary-text">{item.at ? new Date(item.at).toLocaleString() : ''}</span>{!item.readAt && onMarkRead && <button type="button" onClick={() => onMarkRead(item.id)} className="text-xs text-primary dark:text-accent-cyan hover:underline">Oxundu</button>}</div>
+                  </>
+                ) : <>
                 {item.kind === 'pending' && (
                   <p className="font-label text-label-lg">{t('newPendingRequest', { id: item.id })}</p>
                 )}
@@ -88,6 +96,7 @@ export default function NotificationsModal({ items, error, loading = false, onCl
                   <span>{t('statusPrefix')}: {t(STATUS_KEYS[item.status])} · {item.date}</span>
                   {item.kind === 'pending' && <StatusBadge status={item.status} />}
                 </div>
+                </>}
               </div>
             ))
           )}

@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isMockApi, requestApi } from '../../api/client'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from '../../hooks/useTheme'
@@ -16,6 +17,7 @@ type Variant = 'user' | 'admin'
 type ModalKind = 'notifications' | 'settings'
 
 const NOTIFICATION_SEEN_KEY = 'unirezerv_notif_seen_v1'
+type ApiNotification = { id:string; title:string; message:string; createdAt:string; readAt:string|null }
 
 interface NavItem {
   /** i18n açarı (src/i18n/locales/*.json) */
@@ -32,6 +34,7 @@ interface NavItem {
 const USER_NAV: NavItem[] = [
   { labelKey: 'navDashboard', icon: 'dashboard', to: '/dashboard' },
   { labelKey: 'navReservations', icon: 'calendar_add_on', to: '/reservations' },
+  { labelKey: 'navCalendar', icon: 'calendar_month', to: '/calendar' },
   { labelKey: 'navRooms', icon: 'meeting_room', to: '/reservations', tab: 'rooms' },
   { labelKey: 'navEquipment', icon: 'devices', to: '/reservations', tab: 'equipment' },
   { labelKey: 'navMyRequests', icon: 'list_alt', to: '/my-requests' },
@@ -43,8 +46,10 @@ const USER_NAV: NavItem[] = [
 const ADMIN_NAV: NavItem[] = [
   { labelKey: 'navDashboard', icon: 'dashboard', to: '/admin' },
   { labelKey: 'navRequests', icon: 'assignment', to: '/admin/requests', badge: 'adminPending' },
-  { labelKey: 'navTasks', icon: 'task_alt', to: '/tasks' },
+  { labelKey: 'navCalendar', icon: 'calendar_month', to: '/admin/calendar' },
+  { labelKey: 'navTasks', icon: 'task_alt', to: '/admin/tasks' },
   { labelKey: 'navRooms', icon: 'meeting_room', to: '/reservations', tab: 'rooms' },
+  { labelKey: 'navManageHalls', icon: 'edit_location_alt', to: '/admin/halls' },
   { labelKey: 'navEquipment', icon: 'devices', to: '/reservations', tab: 'equipment' },
   { labelKey: 'navUsers', icon: 'group', to: '/admin/users' },
   { labelKey: 'navPriority', icon: 'low_priority', to: '/admin/priority' },
@@ -99,6 +104,9 @@ export default function AppLayout({ variant }: { variant: Variant }) {
   const { pathname, search } = useLocation()
   const reservationsQuery = useQuery({ queryKey: queryKeys.reservations, queryFn: listReservations })
   const logsQuery = useQuery({ queryKey: queryKeys.reservationLog, queryFn: listLog })
+  const queryClient = useQueryClient()
+  const serverNotificationsQuery = useQuery({ queryKey:['server-notifications'], queryFn:()=>isMockApi?Promise.resolve([] as ApiNotification[]):requestApi<ApiNotification[]>('/api/notifications'), enabled:!isMockApi })
+  const markNotificationRead = useMutation({ mutationFn:(id:string)=>requestApi(`/api/notifications/${id}/read`,{method:'POST'}), onSuccess:()=>queryClient.invalidateQueries({queryKey:['server-notifications']}) })
   const adminPendingCount = reservationsQuery.data?.filter((reservation) => reservation.status === 'Pending').length ?? 0
   const closeModal = useCallback(() => {
     setActiveModal(null)
@@ -119,11 +127,25 @@ export default function AppLayout({ variant }: { variant: Variant }) {
 
   const isAdmin = variant === 'admin'
   if (!user) return null
-  const nav = isAdmin ? ADMIN_NAV : USER_NAV
   const isSuperadmin = user.role === 'superadmin'
-  const notificationItems = getNotificationItems(user, isAdmin, reservationsQuery.data ?? [], logsQuery.data ?? [])
+  const hasPermission = (permission:string) => user.permissions?.includes('*') || user.permissions?.includes(permission)
+  const canAccessTasks = hasPermission('tasks.read.all') || hasPermission('tasks.read.assigned') || hasPermission('tasks.manage') || hasPermission('tasks.update.assigned')
+  const nav = (isAdmin ? ADMIN_NAV : USER_NAV).filter(item => {
+    if (!isAdmin) return item.to !== '/tasks' || canAccessTasks
+    if (isSuperadmin) return true
+    if (item.to === '/admin') return true
+    if (item.to === '/admin/requests') return hasPermission('reservations.approve')
+    if (item.to === '/admin/reports') return hasPermission('reports.read') || hasPermission('reports.read.unit')
+    if (item.to === '/admin/calendar') return hasPermission('calendar.read.all') || hasPermission('calendar.read.unit')
+    if (item.to === '/admin/tasks') return canAccessTasks
+    if (item.action === 'notifications') return true
+    return false
+  })
+  const notificationItems = isMockApi
+    ? getNotificationItems(user, isAdmin, reservationsQuery.data ?? [], logsQuery.data ?? [])
+    : (serverNotificationsQuery.data ?? []).map(item => ({ id:item.id, room:'', applicant:'', date:'', kind:'system' as const, status:'Pending' as const, title:item.title, message:item.message, at:item.createdAt, readAt:item.readAt }))
   const unreadNotificationCount = countUnreadNotifications(notificationItems, notificationSeenAt)
-  const notificationQueryError = reservationsQuery.error ?? logsQuery.error
+  const notificationQueryError = reservationsQuery.error ?? logsQuery.error ?? serverNotificationsQuery.error
 
   const isActive = (item: NavItem) => {
     if (!item.to || pathname !== item.to) return false
@@ -403,6 +425,7 @@ export default function AppLayout({ variant }: { variant: Variant }) {
           error={notificationError ?? (notificationQueryError ? 'dataLoadError' : null)}
           loading={reservationsQuery.isPending || logsQuery.isPending}
           onClose={closeModal}
+          onMarkRead={(id) => markNotificationRead.mutate(id)}
         />
       )}
       {activeModal === 'settings' && <SettingsModal user={user} onClose={closeModal} />}

@@ -1,38 +1,54 @@
 # UniRezerv API
 
-ASP.NET Core 10 API with PostgreSQL persistence. The first implementation establishes the server-side domain model and core booking workflow; it is intentionally separate from the existing Vite client until the client adapters are migrated from local mock storage.
+ASP.NET Core 10 minimal API with PostgreSQL persistence.
 
-## Run locally
+## Run the full presentation stack
 
-1. Install .NET 10 SDK and Docker.
-2. Start PostgreSQL: `docker compose up -d db` (from the repository root).
-3. Set `JWT_SECRET` to a random value of at least 32 UTF-8 bytes.
-4. Set `UNIREZERV_DB` to `Host=localhost;Port=5432;Database=unirezerv;Username=unirezerv;Password=change-me`.
-5. Run `dotnet run --project backend/UniRezerv.Api`.
+From the repository root, copy `.env.example` to `.env`, replace the local secrets, then run:
 
-Swagger is available at `/swagger`; health check at `/health`.
+```bash
+docker compose up --build -d
+```
 
-## Implemented API surface
+The frontend is available at `http://localhost:3000`, API health at `http://localhost:8080/health`, and Swagger at `http://localhost:8080/swagger`.
 
-- JWT login/session validation.
-- Eight ordered halls seeded from the requirements PDF; unknown capacity/building/floor/equipment values remain unset rather than invented.
-- Initial BMU organization units, including four faculties, rectorates, finance/facilities units, TEC, TGT and THIK.
-- Authenticated room, booking and organization-unit reads; admin room create/update and initial user creation.
-- Booking submission with hall access, date/time and capacity validation.
-- Approved-booking overlap protection; pending requests remain available for priority-based human review.
-- Separate approval authorization and P1-P5 priority comparison. A high-priority request never silently cancels an approved booking.
-- Decision reasons, user notifications, change-request submission and decision endpoints for requests inside the 24-hour window, direct reservation edits outside that window, cancellation, and audit entries.
-- Overview reporting.
+For backend-only development, start PostgreSQL with `docker compose up -d db`, set `UNIREZERV_DB` and `JWT_SECRET`, then run `dotnet run --project backend/UniRezerv.Api`.
 
-## Important remaining integration work
+## API areas
 
-The current React application still defaults to its localStorage demo adapter and its existing six-role UI model. Configure `VITE_API_BASE_URL` only after the client is updated to store the JWT securely and map the API DTOs. The API is not yet a complete production implementation. Full role/permission editing, organization-unit create/update UI, frontend JWT handling and API integration, per-hall availability UI, task assignment and completion queues, coordinator/sound/media/room-supervisor workflows, detailed reporting and exports, and email delivery remain. Urgent change requests currently have basic decision handling; policy-specific approver routing still needs to be configured against BMU's confirmed authority matrix.
+- `/api/auth`: login and session validation; failed logins trigger account lockout and login is rate-limited.
+- `/api/rooms`, `/api/reservations`, `/api/calendar`: hall data, booking operations and date/hall-filtered calendar events.
+- `/api/admin/users`, `/api/admin/roles`, `/api/admin/priorities`, `/api/admin/org-units`: administrative configuration.
+- `/api/tasks`, `/api/operations/assignees`: task assignment, role-scoped queues and completion notes.
+- `/api/notifications`: persisted in-app notifications and read state.
+- `/api/reports`, `/api/audit`: overview/detailed/daily reporting and audit history.
 
-The PDF explicitly says the official BMU department hierarchy and approval authority must be confirmed. The seeded units are an editable initial proposal, not an assertion of the university's final official structure.
+## Integrity and authorization
 
-## Security and deployment notes
+- Passwords are hashed with ASP.NET Core Identity's password hasher.
+- JWT claims are populated from the current role definition. Role and permission changes take effect after the user signs in again.
+- Approval permission is separate from priority rank.
+- P1–P5 levels and ranks are stored in PostgreSQL and are administrator-editable.
+- PostgreSQL exclusion constraint prevents overlapping approved bookings for the same hall/time range.
+- Reservation changes inside the 24-hour window are routed through a change request.
+- Notifications and audit events are stored in the database.
+- The Conference Hall and Club Meeting Room restrictions are represented in the seeded hall access configuration.
 
-- Never commit real JWT secrets, database passwords, or user credentials.
-- Provision the first administrator through a controlled bootstrap process before enabling public access.
-- Replace startup `EnsureCreated` with reviewed EF Core migrations before production deployment.
-- Add rate limiting, password reset, refresh-token/session revocation, account lockout, CSRF strategy if cookie auth is adopted, structured logging, backups, and integration tests before go-live.
+## Database operations
+
+Create a custom-format PostgreSQL backup with `sh scripts/backup-db.sh`. Restore with `sh scripts/restore-db.sh <backup-file>`; the restore script requires explicit confirmation. Store production backups outside the application host and test restores regularly.
+
+## Important institutional and production limits
+
+- The PDF requires BMU to confirm the official organization hierarchy and approval-authority matrix. Seeded units and permissions are editable initial configuration, not verified official policy.
+- Hall capacities and equipment/location details are not specified in the PDF; configure verified values before relying on capacity validation.
+- Startup currently uses `EnsureCreated` plus idempotent schema adjustments, not a reviewed EF Core migration history. A formal production rollout still needs versioned migrations and a controlled migration deployment.
+- Browser JWT storage is currently `sessionStorage`. Use a hardened server-managed session / HttpOnly-cookie strategy with CSRF protection and revocation for production.
+- Email/SMS delivery is not configured. The PDF's required persisted in-app notifications are implemented.
+- Production use also requires HTTPS, secret management, monitored off-host backups, restore drills and a formal security review.
+
+## Automated validation
+
+- `scripts/api-smoke-test.mjs` exercises PostgreSQL-backed login, role administration, user creation, booking, calendar, approval, tasks, reports, notifications and audit.
+- `scripts/ui-e2e-test.mjs` verifies administrator login and the hall, user, role, calendar, task, change-request and audit screens in a real browser.
+- GitHub Actions runs frontend build/tests, .NET Release build, PostgreSQL-backed API smoke tests and browser E2E.

@@ -5,9 +5,11 @@ import AsyncState from '../../components/AsyncState'
 import { listLog, listReservations } from '../../api/reservations'
 import { queryKeys } from '../../api/queryKeys'
 import { listRooms } from '../../api/rooms'
+import { isMockApi, requestApi } from '../../api/client'
 import type { ReservationActionLog } from '../../types/reservation'
 
-const PRIORITY_ORDER = { P1: 1, P2: 2, P3: 3, P4: 4, P5: 5 }
+type PriorityItem = { code:string; rank:number }
+const defaultPriorityOrder:Record<string,number>={P1:1,P2:2,P3:3,P4:4,P5:5}
 
 const ACTIVITY_LABELS: Record<ReservationActionLog['action'], string> = {
   Submitted: 'activitySubmitted',
@@ -21,8 +23,9 @@ export default function AdminDashboard() {
   const reservationsQuery = useQuery({ queryKey: queryKeys.reservations, queryFn: listReservations })
   const logsQuery = useQuery({ queryKey: queryKeys.reservationLog, queryFn: listLog })
   const roomsQuery = useQuery({ queryKey: queryKeys.rooms, queryFn: listRooms })
-  if (reservationsQuery.isPending || logsQuery.isPending || roomsQuery.isPending) return <AsyncState loading />
-  const queryError = reservationsQuery.error ?? logsQuery.error ?? roomsQuery.error
+  const prioritiesQuery = useQuery({queryKey:['admin-priorities'],queryFn:()=>isMockApi?Promise.resolve(Object.entries(defaultPriorityOrder).map(([code,rank])=>({code,rank}))):requestApi<PriorityItem[]>('/api/priorities')})
+  if (reservationsQuery.isPending || logsQuery.isPending || roomsQuery.isPending || prioritiesQuery.isPending) return <AsyncState loading />
+  const queryError = reservationsQuery.error ?? logsQuery.error ?? roomsQuery.error ?? prioritiesQuery.error
   if (queryError) return <AsyncState loading={false} error={queryError} />
   if (
     reservationsQuery.data === undefined ||
@@ -34,12 +37,13 @@ export default function AdminDashboard() {
   const reservations = reservationsQuery.data
   const logs = logsQuery.data
   const rooms = roomsQuery.data
+  const priorityOrder = Object.fromEntries((prioritiesQuery.data ?? []).map(item=>[item.code,item.rank]))
   const pendingCount = reservations.filter((reservation) => reservation.status === 'Pending').length
   const pendingReservations = reservations
     .filter((reservation) => reservation.status === 'Pending')
     .sort(
       (a, b) =>
-        PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] ||
+        (priorityOrder[a.priority] ?? 999) - (priorityOrder[b.priority] ?? 999) ||
         a.date.localeCompare(b.date) ||
         a.time.localeCompare(b.time),
     )

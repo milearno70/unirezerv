@@ -313,5 +313,16 @@
   "adminServerDescription": "Система предназначена для работы на собственных серверах университета с внутренним управлением данными.",
   "hallDetailsPending": "Корпус и этаж требуют уточнения",
   "hallEquipmentPending": "Необходимо уточнить оборудование",
-  "capacityPending": "Вместимость требует уточнения"
+  "capacityPending": "Вместимость требует уточнения",
+  "navTasks": "Задачи",
+  "tasksSubtitle": "Задачи координации и технической подготовки утверждённых мероприятий.",
+  "navCalendar": "Календарь",
+  "navManageHalls": "Управление залами",
+  "role_vice_rector_facilities": "Проректор по финансовым и хозяйственным вопросам",
+  "role_coordinator": "Координатор мероприятий",
+  "role_sound_operator": "Ответственный за звук",
+  "role_media_coordinator": "Ответственный за медиа",
+  "role_room_supervisor": "Контролёр зала",
+  "role_general_supervisor": "Общий координатор",
+  "role_facilities": "Хозяйственная и техническая служба"
 }

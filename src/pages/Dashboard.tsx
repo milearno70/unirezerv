@@ -6,6 +6,7 @@ import { useAuth } from '../auth/useAuth'
 import AsyncState from '../components/AsyncState'
 import StatusBadge from '../components/StatusBadge'
 import { listReservations } from '../api/reservations'
+import { isMockApi } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
 import type { ReservationStatus } from '../types/reservation'
 
@@ -58,9 +59,7 @@ export default function Dashboard() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-md">
-          <span className="font-mono text-mono-sm text-secondary-text dark:text-navy-muted bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark px-sm py-xs rounded-sm">
-            {t('sampleData')}
-          </span>
+          {isMockApi && <span className="font-mono text-mono-sm text-secondary-text dark:text-navy-muted bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark px-sm py-xs rounded-sm">{t('sampleData')}</span>}
           <Link
             to="/reservations/new"
             className="inline-flex items-center justify-center gap-sm whitespace-nowrap shrink-0 min-h-[44px] px-lg py-sm rounded bg-primary text-on-primary hover:bg-primary-hover transition-colors"
