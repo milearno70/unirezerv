@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using Npgsql;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -50,6 +51,18 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDb>();
     await db.Database.EnsureCreatedAsync();
+    await db.Database.ExecuteSqlRawAsync("""
+        CREATE TABLE IF NOT EXISTS "RoleDefinitions" ("Key" text PRIMARY KEY, "Name" text NOT NULL, "Permissions" text[] NOT NULL DEFAULT ARRAY[]::text[]);
+        CREATE TABLE IF NOT EXISTS "PriorityDefinitions" ("Code" text PRIMARY KEY, "Label" text NOT NULL, "Rank" integer NOT NULL);
+        CREATE EXTENSION IF NOT EXISTS btree_gist;
+        DO $ BEGIN
+          IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'EX_Bookings_Hall_Date_Time_Approved') THEN
+            ALTER TABLE "Bookings" ADD CONSTRAINT "EX_Bookings_Hall_Date_Time_Approved"
+            EXCLUDE USING gist ("HallId" WITH =, tsrange("Date" + "StartTime", "Date" + "EndTime", '[)') WITH &&)
+            WHERE ("Status" = 'Approved');
+          END IF;
+        END $;
+        """);
     if (!await db.PriorityDefinitions.AnyAsync())
     {
         db.PriorityDefinitions.AddRange(new[] { new PriorityDefinition { Code = "P1", Label = "Rektorluq", Rank = 1 }, new PriorityDefinition { Code = "P2", Label = "Prorektorluqlar", Rank = 2 }, new PriorityDefinition { Code = "P3", Label = "Fakültə dekanlıqları", Rank = 3 }, new PriorityDefinition { Code = "P4", Label = "Kafedralar, şöbələr və başqa bölmələr", Rank = 4 }, new PriorityDefinition { Code = "P5", Label = "Tələbə təşkilatları və klublar", Rank = 5 } });
@@ -61,6 +74,7 @@ using (var scope = app.Services.CreateScope())
             new RoleDefinition { Key = Roles.Admin, Name = "Sistem administratoru", Permissions = ["*"] },
             new RoleDefinition { Key = Roles.Rector, Name = "Rektorluq", Permissions = ["calendar.read.all","reports.read","reservations.approve","tasks.read.all"] },
             new RoleDefinition { Key = Roles.ViceRector, Name = "Prorektorluq", Permissions = ["calendar.read.all","reports.read","reservations.approve","tasks.read.all"] },
+            new RoleDefinition { Key = Roles.ViceRectorFacilities, Name = "Maliyyə və təsərrüfat işləri üzrə prorektor", Permissions = ["calendar.read.all","reports.read","reservations.approve","tasks.read.all","tasks.manage"] },
             new RoleDefinition { Key = Roles.Dean, Name = "Dekanlıq", Permissions = ["calendar.read.unit","reports.read.unit","reservations.approve","tasks.read.unit"] },
             new RoleDefinition { Key = Roles.DepartmentHead, Name = "Kafedra rəhbəri", Permissions = ["calendar.read.unit","reservations.approve"] },
             new RoleDefinition { Key = Roles.Department, Name = "Şöbə və kafedra", Permissions = ["calendar.read.unit"] },
@@ -529,7 +543,7 @@ static async Task Audit(AppDb db, ClaimsPrincipal p, string action, string entit
 
 static class Roles
 {
-    public const string Admin = "system_admin", Rector = "rector", ViceRector = "vice_rector", Dean = "dean";
+    public const string Admin = "system_admin", Rector = "rector", ViceRector = "vice_rector", ViceRectorFacilities = "vice_rector_facilities", Dean = "dean";
     public const string DepartmentHead = "department_head", Department = "department", StudentOrg = "student_org", Club = "club";
     public const string Facilities = "facilities", Sound = "sound_operator", Media = "media_coordinator";
     public const string RoomSupervisor = "room_supervisor", GeneralSupervisor = "general_supervisor", Coordinator = "event_coordinator";
