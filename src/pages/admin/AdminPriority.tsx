@@ -5,6 +5,7 @@ import { isMockApi, requestApi } from '../../api/client'
 
 type Role = { key: string; name: string; permissions: string[] }
 type PriorityItem = { code: string; label: string; rank: number }
+const defaultRoles:Role[]=[{key:'system_admin',name:'Sistem administratoru',permissions:['*']},{key:'rector',name:'Rektorluq',permissions:['calendar.read.all','reports.read','reservations.approve']},{key:'vice_rector',name:'Prorektorluq',permissions:['calendar.read.all','reports.read','reservations.approve']},{key:'dean',name:'Dekanlıq',permissions:['calendar.read.unit','reports.read.unit','reservations.approve']},{key:'department',name:'Şöbə / kafedra',permissions:['calendar.read.unit']}]
 const permissionOptions = [
   ['calendar.read.all','Bütün universitet təqvimini görmək'], ['calendar.read.unit','Öz struktur vahidinin təqvimini görmək'],
   ['reports.read','Ümumi hesabatları görmək'], ['reports.read.unit','Öz struktur vahidinin hesabatını görmək'],
@@ -18,9 +19,9 @@ export default function AdminPriority() {
   const [newRole,setNewRole] = useState({key:'',name:''})
   const [priorityDrafts,setPriorityDrafts] = useState<PriorityItem[] | null>(null)
   const [newPriority,setNewPriority] = useState({code:'',label:'',rank:6})
-  const prioritiesQuery = useQuery({queryKey:['admin-priorities'],queryFn:()=>requestApi<PriorityItem[]>('/api/priorities')})
+  const prioritiesQuery = useQuery({queryKey:['admin-priorities'],queryFn:()=>isMockApi?Promise.resolve([{code:'P1',label:'Rektorluq',rank:1},{code:'P2',label:'Prorektorluqlar',rank:2},{code:'P3',label:'Fakültə dekanlıqları',rank:3},{code:'P4',label:'Kafedralar və şöbələr',rank:4},{code:'P5',label:'Tələbə təşkilatları',rank:5}] as PriorityItem[]):requestApi<PriorityItem[]>('/api/priorities')})
   const savePriorities = useMutation({mutationFn:(values:PriorityItem[])=>requestApi<PriorityItem[]>('/api/admin/priorities',{method:'PUT',body:JSON.stringify(values)}),onSuccess:(values)=>{setPriorityDrafts(null);client.setQueryData(['admin-priorities'],values)}})
-  const rolesQuery = useQuery({queryKey:['admin-roles'],queryFn:()=>requestApi<Role[]>('/api/admin/roles')})
+  const rolesQuery = useQuery({queryKey:['admin-roles'],queryFn:()=>isMockApi?Promise.resolve(defaultRoles):requestApi<Role[]>('/api/admin/roles')})
   const save = useMutation({mutationFn:(role:Role)=>requestApi<Role>(`/api/admin/roles/${encodeURIComponent(role.key)}`,{method:'PUT',body:JSON.stringify({name:role.name,permissions:role.permissions})}),onSuccess:()=>{setDrafts({});void client.invalidateQueries({queryKey:['admin-roles']})}})
   const create = useMutation({mutationFn:()=>requestApi<Role>('/api/admin/roles',{method:'POST',body:JSON.stringify({key:newRole.key,name:newRole.name,permissions:[]})}),onSuccess:()=>{setNewRole({key:'',name:''});void client.invalidateQueries({queryKey:['admin-roles']})}})
   if (rolesQuery.isPending || prioritiesQuery.isPending) return <p className="p-lg">Yüklənir…</p>
