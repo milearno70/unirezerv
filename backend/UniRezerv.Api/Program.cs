@@ -276,6 +276,11 @@ app.MapPost("/api/reservations/{id:guid}/decision", async (Guid id, DecisionDto 
         if (booking.NeedsSound) { var sound = await db.Users.Where(x => x.Role == Roles.Sound && x.IsActive).FirstOrDefaultAsync(); if (sound != null) db.WorkTasks.Add(new WorkTask { BookingId = booking.Id, TaskType = "SOUND", AssigneeId = sound.Id, Title = "Səs avadanlığını hazırla və sına" }); }
         if (booking.NeedsMedia) { var media = await db.Users.Where(x => x.Role == Roles.Media && x.IsActive).FirstOrDefaultAsync(); if (media != null) db.WorkTasks.Add(new WorkTask { BookingId = booking.Id, TaskType = "MEDIA", AssigneeId = media.Id, Title = "Fotoqraf/media iştirakını təşkil et" }); }
     }
+    if (booking.Status == BookingStatus.Approved)
+    {
+        var assignedTasks = await db.WorkTasks.Where(x => x.BookingId == booking.Id && x.AssigneeId != null).ToListAsync();
+        foreach (var task in assignedTasks) db.Notifications.Add(new Notification { UserId = task.AssigneeId!.Value, Title = "Yeni tədbir tapşırığı", Message = task.Title, CreatedAt = DateTime.UtcNow });
+    }
     await db.SaveChangesAsync();
     return Results.Ok(booking);
 }).RequireAuthorization("Approver");
