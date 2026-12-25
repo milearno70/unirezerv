@@ -214,7 +214,7 @@ app.MapPost("/api/reservations", async (CreateBookingDto dto, AppDb db, ClaimsPr
     db.Bookings.Add(booking);
     await db.SaveChangesAsync();
     await Audit(db, p, "booking.submitted", "Booking", booking.Id.ToString(), new { booking.EventName, booking.Priority });
-    return Results.Created($"/api/reservations/{booking.Id}", booking);
+    return Results.Created($"/api/reservations/{booking.Id}", new { id = booking.Id.ToString(), applicant = p.Identity?.Name ?? "", department = (await db.OrgUnits.FindAsync(orgId))?.Name ?? "", room = hall.Name, location = (hall.Building ?? "") + (hall.Floor == null ? "" : " · " + hall.Floor), date = booking.Date.ToString("yyyy-MM-dd"), time = booking.StartTime.ToString("HH:mm") + " – " + booking.EndTime.ToString("HH:mm"), priority = booking.Priority, status = booking.Status.ToString(), purpose = booking.Purpose, notes = booking.Notes, eventName = booking.EventName, attendeeCount = booking.AttendeeCount, needsSound = booking.NeedsSound, needsMedia = booking.NeedsMedia, hallId = booking.HallId });
 }).RequireAuthorization();
 
 app.MapPost("/api/reservations/{id:guid}/decision", async (Guid id, DecisionDto dto, AppDb db, ClaimsPrincipal p) =>
