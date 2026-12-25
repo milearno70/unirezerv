@@ -312,5 +312,8 @@
   "adminNotifyConflictTitle": "Scheduling conflict",
   "adminNotifyConflictDescription": "Conflicts are shown as a warning before approval; the administrator decides.",
   "adminServerTitle": "University-hosted deployment",
-  "adminServerDescription": "The system is designed to run on university-owned servers and keep data managed internally."
+  "adminServerDescription": "The system is designed to run on university-owned servers and keep data managed internally.",
+  "hallDetailsPending": "Building and floor to be confirmed",
+  "hallEquipmentPending": "Equipment details to be confirmed",
+  "capacityPending": "Capacity to be confirmed"
 }
