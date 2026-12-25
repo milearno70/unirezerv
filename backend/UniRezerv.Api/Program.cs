@@ -474,7 +474,7 @@ app.MapPut("/api/admin/users/{id:guid}", async (Guid id, AdminUserUpdateDto dto,
     var user = await db.Users.FindAsync(id); if (user is null) return Results.NotFound();
     if (user.Id == Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!) && !dto.IsActive) return Results.BadRequest(new { error = "cannot_deactivate_self" });
     if (!await db.RoleDefinitions.AnyAsync(x => x.Key == dto.Role)) return Results.BadRequest(new { error = "unknown_role" });
-    if (dto.Priority is not null && !PriorityOrder.Values.ContainsKey(dto.Priority)) return Results.BadRequest(new { error = "invalid_priority" });
+    if (dto.Priority is not null && !await db.PriorityDefinitions.AnyAsync(x => x.Code == dto.Priority)) return Results.BadRequest(new { error = "invalid_priority" });
     user.Role = dto.Role; user.Priority = dto.Priority; user.OrgUnitId = dto.OrgUnitId; user.IsActive = dto.IsActive;
     await db.SaveChangesAsync(); await Audit(db, p, "user.updated", "User", id.ToString(), dto);
     return Results.Ok(new { user.Id, user.FullName, user.Email, user.Role, user.Priority, user.OrgUnitId, user.IsActive });
