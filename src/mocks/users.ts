@@ -27,7 +27,7 @@ export interface DemoUser {
   role: UserRole
 }
 
-export type AuthUser = Omit<DemoUser, 'password'> & { priority: Priority | null; systemRole?: string }
+export type AuthUser = Omit<DemoUser, 'password'> & { priority: Priority | null; systemRole?: string; permissions?: string[] }
 
 export const demoUsers: DemoUser[] = [
   {
