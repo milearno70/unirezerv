@@ -117,8 +117,8 @@ function AdminRequestsView({
   const requestRejection = (id: string) => commitDecision(id, 'Rejected')
   useModalFocusTrap(detailsDialogRef, closeDetails, Boolean(selectedRequest) && !conflictRequest)
   useModalFocusTrap(conflictDialogRef, closeConflictConfirmation, Boolean(conflictRequest))
-  if (requestsQuery.isPending || changeRequestsQuery.isPending) return <AsyncState loading />
-  if (requestsQuery.isError || changeRequestsQuery.isError) return <AsyncState loading={false} error={requestsQuery.error ?? changeRequestsQuery.error} />
+  if (requestsQuery.isPending || prioritiesQuery.isPending || changeRequestsQuery.isPending) return <AsyncState loading />
+  if (requestsQuery.isError || prioritiesQuery.isError || changeRequestsQuery.isError) return <AsyncState loading={false} error={requestsQuery.error ?? prioritiesQuery.error ?? changeRequestsQuery.error} />
 
   return (
     <>
