@@ -57,6 +57,9 @@ using (var scope = app.Services.CreateScope())
     await db.Database.ExecuteSqlRawAsync("""
         CREATE TABLE IF NOT EXISTS "RoleDefinitions" ("Key" text PRIMARY KEY, "Name" text NOT NULL, "Permissions" text[] NOT NULL DEFAULT ARRAY[]::text[]);
         CREATE TABLE IF NOT EXISTS "PriorityDefinitions" ("Code" text PRIMARY KEY, "Label" text NOT NULL, "Rank" integer NOT NULL);
+        ALTER TABLE "WorkTasks" ADD COLUMN IF NOT EXISTS "Title" text NOT NULL DEFAULT '';
+        ALTER TABLE "WorkTasks" ADD COLUMN IF NOT EXISTS "DueAt" timestamp with time zone NULL;
+        ALTER TABLE "WorkTasks" ADD COLUMN IF NOT EXISTS "CompletedAt" timestamp with time zone NULL;
         ALTER TABLE "ChangeRequests" ADD COLUMN IF NOT EXISTS "OriginalEventName" text NOT NULL DEFAULT '';
         ALTER TABLE "ChangeRequests" ADD COLUMN IF NOT EXISTS "OriginalDate" timestamp with time zone NOT NULL DEFAULT now();
         ALTER TABLE "ChangeRequests" ADD COLUMN IF NOT EXISTS "OriginalStart" time without time zone NOT NULL DEFAULT time '00:00';
