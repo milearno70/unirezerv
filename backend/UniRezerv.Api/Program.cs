@@ -34,6 +34,7 @@ builder.Services.AddAuthorization(o =>
     o.AddPolicy("Admin", p => p.RequireRole(Roles.Admin));
     o.AddPolicy("Approver", p => p.RequireAssertion(ctx => ctx.User.HasClaim("permission", "*") || ctx.User.HasClaim("permission", "reservations.approve")));
     o.AddPolicy("Operations", p => p.RequireAssertion(ctx => ctx.User.HasClaim("permission", "*") || ctx.User.HasClaim("permission", "tasks.read.all") || ctx.User.HasClaim("permission", "tasks.manage")));
+    o.AddPolicy("ReportReader", p => p.RequireAssertion(ctx => ctx.User.HasClaim("permission", "*") || ctx.User.HasClaim("permission", "reports.read") || ctx.User.HasClaim("permission", "reports.read.unit")));
 });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -186,7 +187,7 @@ app.MapGet("/api/reservations", async (AppDb db, ClaimsPrincipal p) =>
 {
     var role = p.FindFirstValue(ClaimTypes.Role);
     var query = db.Bookings.Include(x => x.Hall).Include(x => x.OrgUnit).Include(x => x.CreatedBy).AsQueryable();
-    if (role is not (Roles.Admin or Roles.Rector or Roles.ViceRector or Roles.GeneralSupervisor))
+    if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "calendar.read.all"))
         query = query.Where(x => x.CreatedById.ToString() == p.FindFirstValue(JwtRegisteredClaimNames.Sub) || x.OrgUnitId.ToString() == p.FindFirstValue("orgUnitId"));
     return Results.Ok(await query.OrderByDescending(x => x.CreatedAt).Select(x => new { id = x.Id.ToString(), applicant = x.CreatedBy!.FullName, department = x.OrgUnit == null ? "" : x.OrgUnit.Name, room = x.Hall!.Name, location = (x.Hall.Building ?? "") + (x.Hall.Floor == null ? "" : " · " + x.Hall.Floor), date = x.Date.ToString("yyyy-MM-dd"), time = x.StartTime.ToString("HH:mm") + " – " + x.EndTime.ToString("HH:mm"), priority = x.Priority, status = x.Status.ToString(), purpose = x.Purpose, notes = x.Notes, eventName = x.EventName, attendeeCount = x.AttendeeCount, needsSound = x.NeedsSound, needsMedia = x.NeedsMedia, hallId = x.HallId }).ToListAsync());
 }).RequireAuthorization();
@@ -364,7 +365,7 @@ app.MapGet("/api/calendar", async (DateTime? from, DateTime? to, Guid? hallId, A
     if (from.HasValue) query = query.Where(x => x.Date >= from.Value.Date);
     if (to.HasValue) query = query.Where(x => x.Date <= to.Value.Date);
     if (hallId.HasValue) query = query.Where(x => x.HallId == hallId.Value);
-    if (role is not (Roles.Admin or Roles.Rector or Roles.ViceRector or Roles.GeneralSupervisor))
+    if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "calendar.read.all"))
     {
         var userId = p.FindFirstValue(JwtRegisteredClaimNames.Sub);
         var unitId = p.FindFirstValue("orgUnitId");
@@ -378,17 +379,15 @@ app.MapGet("/api/tasks", async (AppDb db, ClaimsPrincipal p, bool? mine) =>
     var userId = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
     var role = p.FindFirstValue(ClaimTypes.Role);
     var query = db.WorkTasks.Include(x => x.Booking).ThenInclude(x => x!.Hall).AsQueryable();
-    if (mine == true || role is Roles.Sound or Roles.Media or Roles.RoomSupervisor or Roles.Facilities)
-        query = query.Where(x => x.AssigneeId == userId);
-    else if (role is not (Roles.Admin or Roles.Coordinator or Roles.GeneralSupervisor or Roles.Rector or Roles.ViceRector))
-        return Results.Forbid();
+    var canReadAll = p.HasClaim("permission", "*") || p.HasClaim("permission", "tasks.read.all") || p.HasClaim("permission", "tasks.manage");
+    if (mine == true || (!canReadAll && p.HasClaim("permission", "tasks.read.assigned"))) query = query.Where(x => x.AssigneeId == userId);
+    else if (!canReadAll) return Results.Forbid();
     return Results.Ok(await query.OrderBy(x => x.DueAt).ThenBy(x => x.CreatedAt).Select(x => new { x.Id, x.BookingId, title = x.Title, x.TaskType, x.AssigneeId, x.Status, x.Notes, x.DueAt, x.CompletedAt, booking = x.Booking == null ? null : new { x.Booking.EventName, hall = x.Booking.Hall!.Name, x.Booking.Date, start = x.Booking.StartTime.ToString("HH:mm"), end = x.Booking.EndTime.ToString("HH:mm"), x.Booking.NeedsSound, x.Booking.NeedsMedia } }).ToListAsync());
 }).RequireAuthorization();
 
 app.MapPost("/api/tasks", async (TaskCreateDto dto, AppDb db, ClaimsPrincipal p) =>
 {
-    var role = p.FindFirstValue(ClaimTypes.Role);
-    if (role is not (Roles.Admin or Roles.Coordinator or Roles.GeneralSupervisor)) return Results.Forbid();
+    if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "tasks.manage")) return Results.Forbid();
     if (!await db.Bookings.AnyAsync(x => x.Id == dto.BookingId)) return Results.NotFound(new { error = "booking_not_found" });
     if (dto.AssigneeId.HasValue && !await db.Users.AnyAsync(x => x.Id == dto.AssigneeId && x.IsActive)) return Results.BadRequest(new { error = "assignee_not_found" });
     var task = new WorkTask { BookingId = dto.BookingId, Title = dto.Title.Trim(), TaskType = dto.TaskType, AssigneeId = dto.AssigneeId, DueAt = dto.DueAt, Notes = dto.Notes };
@@ -402,7 +401,8 @@ app.MapPatch("/api/tasks/{id:guid}", async (Guid id, TaskUpdateDto dto, AppDb db
     var task = await db.WorkTasks.FindAsync(id); if (task is null) return Results.NotFound();
     var actor = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
     var role = p.FindFirstValue(ClaimTypes.Role);
-    if (task.AssigneeId != actor && role is not (Roles.Admin or Roles.Coordinator or Roles.GeneralSupervisor)) return Results.Forbid();
+    if (task.AssigneeId != actor && !p.HasClaim("permission", "*") && !p.HasClaim("permission", "tasks.manage")) return Results.Forbid();
+    if (task.AssigneeId == actor && !p.HasClaim("permission", "*") && !p.HasClaim("permission", "tasks.update.assigned") && !p.HasClaim("permission", "tasks.manage")) return Results.Forbid();
     if (dto.Status is not ("Open" or "InProgress" or "Blocked" or "Completed" or "Cancelled")) return Results.BadRequest(new { error = "invalid_task_status" });
     task.Status = dto.Status; task.Notes = dto.Notes ?? task.Notes;
     task.CompletedAt = dto.Status == "Completed" ? DateTime.UtcNow : null;
@@ -486,7 +486,7 @@ app.MapGet("/api/reports/detailed", async (DateTime? from, DateTime? to, AppDb d
         byUnit = rows.GroupBy(x => x.OrgUnit?.Name ?? "Unassigned").Select(g => new { unit = g.Key, count = g.Count() }),
         byMonth = rows.GroupBy(x => x.Date.ToString("yyyy-MM")).OrderBy(g => g.Key).Select(g => new { month = g.Key, count = g.Count() })
     });
-}).RequireAuthorization("Approver");
+}).RequireAuthorization("ReportReader");
 
 app.MapPost("/api/notifications/{id:guid}/read", async (Guid id, AppDb db, ClaimsPrincipal p) =>
 {
@@ -502,7 +502,7 @@ app.MapGet("/api/reports/daily-operations", async (DateTime? date, AppDb db) =>
     var bookings = await db.Bookings.Include(x => x.Hall).Where(x => x.Date == day && x.Status == BookingStatus.Approved).OrderBy(x => x.StartTime).ToListAsync();
     var tasks = await db.WorkTasks.Include(x => x.Assignee).Where(x => x.Booking != null && x.Booking.Date == day).OrderBy(x => x.DueAt).ToListAsync();
     return Results.Ok(new { date = day, bookings, tasks, incompleteTasks = tasks.Count(x => x.Status != "Completed") });
-}).RequireAuthorization("Approver");
+}).RequireAuthorization("ReportReader");
 
 app.Run();
 
