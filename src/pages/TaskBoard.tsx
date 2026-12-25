@@ -24,7 +24,7 @@ export default function TaskBoard() {
   const assigneesQuery=useQuery({queryKey:['task-assignees'],queryFn:()=>requestApi<Assignee[]>('/api/operations/assignees'),enabled:!!canManage})
   const dailyQuery=useQuery({queryKey:['daily-operations'],queryFn:()=>requestApi<DailyReport>('/api/reports/daily-operations'),enabled:canSeeDaily})
   const update=useMutation({mutationFn:({id,status,notes}:{id:string;status:TaskStatus;notes?:string})=>requestApi<TaskItem>(`/api/tasks/${id}`,{method:'PATCH',body:JSON.stringify({status,notes})}),onSuccess:()=>client.invalidateQueries({queryKey:['tasks']})})
-  const create=useMutation({mutationFn:()=>requestApi<TaskItem>('/api/tasks',{method:'POST',body:JSON.stringify({...draft,assigneeId:draft.assigneeId||null,dueAt:draft.dueAt||null,notes:null})}),onSuccess:()=>{setDraft({bookingId:'',title:'',taskType:'COORDINATION',assigneeId:'',dueAt:''});void client.invalidateQueries({queryKey:['tasks']})}})
+  const create=useMutation({mutationFn:()=>requestApi<TaskItem>('/api/tasks',{method:'POST',body:JSON.stringify({...draft,assigneeId:draft.assigneeId||null,dueAt:draft.dueAt?new Date(draft.dueAt).toISOString():null,notes:null})}),onSuccess:()=>{setDraft({bookingId:'',title:'',taskType:'COORDINATION',assigneeId:'',dueAt:''});void client.invalidateQueries({queryKey:['tasks']})}})
   if(query.isPending)return <AsyncState loading/>
   if(query.isError)return <AsyncState loading={false} error={query.error}/>
   const tasks=query.data??[]
