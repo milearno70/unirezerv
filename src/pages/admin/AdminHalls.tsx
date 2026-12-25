@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import AdminPageHeader from '../../components/admin/AdminPageHeader'
-import { requestApi } from '../../api/client'
+import { isMockApi, requestApi } from '../../api/client'
 
 type Hall={id:string;name:string;sortOrder:number;capacity:number|null;building:string|null;floor:string|null;equipment:string[];usageRules:string|null;allowedRoles:string[];accessRule:string|null;isActive:boolean;isUnderMaintenance:boolean}
 type HallForm={name:string;sortOrder:number;capacity:string;building:string;floor:string;equipment:string;usageRules:string;allowedRoles:string;accessRule:string;isActive:boolean;isUnderMaintenance:boolean}
@@ -12,7 +12,7 @@ export default function AdminHalls(){
   const client=useQueryClient()
   const [drafts,setDrafts]=useState<Record<string,HallForm>>({})
   const [newHall,setNewHall]=useState<HallForm>(empty)
-  const query=useQuery({queryKey:['admin-halls'],queryFn:()=>requestApi<Hall[]>('/api/rooms')})
+  const query=useQuery({queryKey:['admin-halls'],queryFn:()=>isMockApi?Promise.resolve([] as Hall[]):requestApi<Hall[]>('/api/rooms')})
   const create=useMutation({mutationFn:()=>requestApi<Hall>('/api/rooms',{method:'POST',body:JSON.stringify(toPayload(newHall))}),onSuccess:()=>{setNewHall(empty);void client.invalidateQueries({queryKey:['admin-halls']});void client.invalidateQueries({queryKey:['rooms']})}})
   const update=useMutation({mutationFn:({id,value}:{id:string;value:HallForm})=>requestApi<Hall>(`/api/rooms/${id}`,{method:'PUT',body:JSON.stringify(toPayload(value))}),onSuccess:()=>{setDrafts({});void client.invalidateQueries({queryKey:['admin-halls']});void client.invalidateQueries({queryKey:['rooms']})}})
   if(query.isPending)return <p className="p-lg">Zallar yüklənir…</p>
@@ -34,13 +34,13 @@ export default function AdminHalls(){
     <AdminPageHeader titleKey="navRooms" subtitleKey="adminSettingsSubtitle"/>
     <section className="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark rounded p-lg flex flex-col gap-md"><h2 className="font-title text-title-lg">Yeni zal əlavə et</h2>
       {fields(newHall,setNewHall)}
-      <button type="button" disabled={create.isPending||!newHall.name.trim()} onClick={()=>create.mutate()} className="self-start h-11 rounded bg-primary text-on-primary px-lg disabled:opacity-40">Zal yarat</button>
+      <button type="button" disabled={isMockApi||create.isPending||!newHall.name.trim()} onClick={()=>create.mutate()} className="self-start h-11 rounded bg-primary text-on-primary px-lg disabled:opacity-40">Zal yarat</button>
       {create.isError&&<p role="alert" className="text-sm text-primary">Zal yaradılmadı.</p>}
     </section>
     <section className="flex flex-col gap-md">{[...halls].sort((a,b)=>a.sortOrder-b.sortOrder).map(hall=>{const value=drafts[hall.id]??fromHall(hall);return <article key={hall.id} className="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark rounded p-lg flex flex-col gap-md">
       <div className="flex flex-wrap items-center justify-between gap-sm"><h2 className="font-title text-title-lg text-navy dark:text-on-navy">{hall.sortOrder}. {hall.name}</h2><span className="text-xs text-secondary-text">{hall.isUnderMaintenance?'Təmirdə':hall.isActive?'Aktiv':'Deaktiv'}</span></div>
       {fields(value,next=>setDrafts({...drafts,[hall.id]:next}))}
-      <button type="button" disabled={!drafts[hall.id]||update.isPending} onClick={()=>update.mutate({id:hall.id,value})} className="self-start h-10 rounded bg-primary text-on-primary px-lg disabled:opacity-40">Dəyişiklikləri saxla</button>
+      <button type="button" disabled={isMockApi||!drafts[hall.id]||update.isPending} onClick={()=>update.mutate({id:hall.id,value})} className="self-start h-10 rounded bg-primary text-on-primary px-lg disabled:opacity-40">Dəyişiklikləri saxla</button>
     </article>})}</section>
     {update.isError&&<p role="alert" className="text-sm text-primary">Zal məlumatı yenilənmədi.</p>}
   </>
