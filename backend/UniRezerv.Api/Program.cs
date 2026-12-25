@@ -118,6 +118,22 @@ app.MapGet("/api/auth/session", (ClaimsPrincipal p) => Results.Ok(new
     user = new { id = p.FindFirstValue(JwtRegisteredClaimNames.Sub), name = p.Identity?.Name, email = p.FindFirstValue(ClaimTypes.Email), role = p.FindFirstValue(ClaimTypes.Role), priority = p.FindFirstValue("priority") }
 })).RequireAuthorization();
 
+app.MapGet("/api/org-units", async (AppDb db) => Results.Ok(await db.OrgUnits.Where(x => x.IsActive).OrderBy(x => x.Name).ToListAsync())).RequireAuthorization();
+app.MapGet("/api/users", async (AppDb db) => Results.Ok(await db.Users.Select(x => new { x.Id, x.FullName, x.Email, x.Role, x.Priority, x.OrgUnitId, x.IsActive }).ToListAsync())).RequireAuthorization("Admin");
+app.MapPost("/api/users", async (CreateUserDto dto, AppDb db, IPasswordHasher<AppUser> hasher, ClaimsPrincipal p) =>
+{
+    var email = dto.Email.Trim().ToLowerInvariant();
+    if (string.IsNullOrWhiteSpace(dto.FullName) || string.IsNullOrWhiteSpace(dto.TemporaryPassword) || dto.TemporaryPassword.Length < 12) return Results.BadRequest(new { error = "invalid_user_input", message = "Temporary password must contain at least 12 characters." });
+    if (dto.Priority is not null && !PriorityOrder.Values.ContainsKey(dto.Priority)) return Results.BadRequest(new { error = "invalid_priority" });
+    if (await db.Users.AnyAsync(x => x.Email == email)) return Results.Conflict(new { error = "email_exists" });
+    if (dto.OrgUnitId.HasValue && !await db.OrgUnits.AnyAsync(x => x.Id == dto.OrgUnitId.Value && x.IsActive)) return Results.BadRequest(new { error = "invalid_org_unit" });
+    var user = new AppUser { UserName = email, Email = email, NormalizedEmail = email.ToUpperInvariant(), NormalizedUserName = email.ToUpperInvariant(), FullName = dto.FullName.Trim(), Role = dto.Role, Priority = dto.Priority, OrgUnitId = dto.OrgUnitId, EmailConfirmed = true, IsActive = true };
+    user.PasswordHash = hasher.HashPassword(user, dto.TemporaryPassword);
+    db.Users.Add(user); await db.SaveChangesAsync();
+    await Audit(db, p, "user.created", "User", user.Id.ToString(), new { user.Email, user.Role, user.Priority });
+    return Results.Created("/api/users/" + user.Id, new { user.Id, user.FullName, user.Email, user.Role, user.Priority, user.OrgUnitId });
+}).RequireAuthorization("Admin");
+
 app.MapGet("/api/rooms", async (AppDb db) => Results.Ok(await db.Halls.OrderBy(x => x.SortOrder).ToListAsync())).RequireAuthorization();
 app.MapPost("/api/rooms", async (HallDto dto, AppDb db, ClaimsPrincipal p) =>
 {
@@ -207,6 +223,35 @@ app.MapPost("/api/reservations/{id:guid}/decision", async (Guid id, DecisionDto 
     return Results.Ok(booking);
 }).RequireAuthorization("Approver");
 
+app.MapPatch("/api/reservations/{id:guid}", async (Guid id, UpdateBookingDto dto, AppDb db, ClaimsPrincipal p) =>
+{
+    var booking = await db.Bookings.Include(x => x.Hall).FirstOrDefaultAsync(x => x.Id == id);
+    if (booking is null) return Results.NotFound();
+    var actor = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+    if (booking.CreatedById != actor && p.FindFirstValue(ClaimTypes.Role) != Roles.Admin) return Results.Forbid();
+    var startsAt = dto.Date.Date.Add(TimeOnly.Parse(dto.StartTime).ToTimeSpan());
+    if ((startsAt - DateTime.UtcNow).TotalHours < 24) return Results.BadRequest(new { error = "change_request_required" });
+    if (!TimeOnly.TryParse(dto.StartTime, out var start) || !TimeOnly.TryParse(dto.EndTime, out var end) || end <= start) return Results.BadRequest(new { error = "invalid_time_range" });
+    if (booking.Hall?.Capacity is int cap && dto.AttendeeCount > cap) return Results.BadRequest(new { error = "capacity_exceeded", capacity = cap });
+    var conflict = await db.Bookings.AnyAsync(x => x.Id != id && x.HallId == booking.HallId && x.Date == dto.Date.Date && x.Status == BookingStatus.Approved && x.StartTime < end && x.EndTime > start);
+    if (conflict) return Results.Conflict(new { error = "approved_booking_conflict" });
+    var old = new { booking.EventName, booking.Date, booking.StartTime, booking.EndTime, booking.AttendeeCount, booking.Purpose };
+    booking.EventName = dto.EventName.Trim(); booking.Purpose = dto.Purpose.Trim(); booking.Date = dto.Date.Date; booking.StartTime = start; booking.EndTime = end;
+    booking.AttendeeCount = dto.AttendeeCount; booking.NeedsSound = dto.NeedsSound; booking.NeedsMedia = dto.NeedsMedia; booking.Notes = dto.Notes?.Trim() ?? "";
+    await db.SaveChangesAsync(); await Audit(db, p, "booking.updated", "Booking", id.ToString(), new { old, dto });
+    return Results.Ok(booking);
+}).RequireAuthorization();
+app.MapPost("/api/reservations/{id:guid}/cancel", async (Guid id, DecisionDto dto, AppDb db, ClaimsPrincipal p) =>
+{
+    var booking = await db.Bookings.FindAsync(id); if (booking is null) return Results.NotFound();
+    var actor = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+    if (booking.CreatedById != actor && p.FindFirstValue(ClaimTypes.Role) != Roles.Admin) return Results.Forbid();
+    if (booking.Status is BookingStatus.Cancelled or BookingStatus.Rejected) return Results.Conflict(new { error = "booking_already_closed" });
+    booking.Status = BookingStatus.Cancelled; booking.DecisionNote = dto.Reason?.Trim();
+    await db.SaveChangesAsync(); await Audit(db, p, "booking.cancelled", "Booking", id.ToString(), new { dto.Reason });
+    return Results.Ok(booking);
+}).RequireAuthorization();
+
 app.MapPost("/api/reservations/{id:guid}/change-requests", async (Guid id, ChangeRequestDto dto, AppDb db, ClaimsPrincipal p) =>
 {
     var booking = await db.Bookings.FindAsync(id);
@@ -221,6 +266,26 @@ app.MapPost("/api/reservations/{id:guid}/change-requests", async (Guid id, Chang
     await Audit(db, p, "booking.change_requested", "Booking", id.ToString(), dto);
     return Results.Created($"/api/change-requests/{request.Id}", request);
 }).RequireAuthorization();
+
+app.MapPost("/api/change-requests/{id:guid}/decision", async (Guid id, ChangeDecisionDto dto, AppDb db, ClaimsPrincipal p) =>
+{
+    var request = await db.ChangeRequests.FindAsync(id); if (request is null) return Results.NotFound();
+    if (request.Status != "Pending") return Results.Conflict(new { error = "request_already_decided" });
+    var booking = await db.Bookings.Include(x => x.Hall).FirstOrDefaultAsync(x => x.Id == request.BookingId); if (booking is null) return Results.NotFound();
+    if (dto.Approve)
+    {
+        var date = request.ProposedDate ?? booking.Date; var start = request.ProposedStart ?? booking.StartTime; var end = request.ProposedEnd ?? booking.EndTime;
+        if (end <= start) return Results.BadRequest(new { error = "invalid_time_range" });
+        if (booking.Hall?.Capacity is int cap && booking.AttendeeCount > cap) return Results.BadRequest(new { error = "capacity_exceeded" });
+        var conflict = await db.Bookings.AnyAsync(x => x.Id != booking.Id && x.HallId == booking.HallId && x.Date == date && x.Status == BookingStatus.Approved && x.StartTime < end && x.EndTime > start);
+        if (conflict) return Results.Conflict(new { error = "approved_booking_conflict" });
+        booking.Date = date; booking.StartTime = start; booking.EndTime = end;
+    }
+    request.Status = dto.Approve ? "Approved" : "Rejected"; request.DecisionNote = dto.Reason; request.DecidedAt = DateTime.UtcNow;
+    await db.SaveChangesAsync(); await Audit(db, p, "booking.change_request_" + request.Status.ToLowerInvariant(), "BookingChangeRequest", id.ToString(), dto);
+    db.Notifications.Add(new Notification { UserId = request.RequestedById, Title = "Dəyişiklik müraciəti", Message = "Müraciətiniz: " + request.Status, CreatedAt = DateTime.UtcNow }); await db.SaveChangesAsync();
+    return Results.Ok(request);
+}).RequireAuthorization("Approver");
 
 app.MapGet("/api/notifications", async (AppDb db, ClaimsPrincipal p) =>
 {
@@ -282,7 +347,7 @@ class OrgUnit { public Guid Id { get; set; } public string Name { get; set; } = 
 class Hall { public Guid Id { get; set; } public string Name { get; set; } = ""; public int SortOrder { get; set; } public int? Capacity { get; set; } public string? Building { get; set; } public string? Floor { get; set; } public string[] Equipment { get; set; } = []; public string? UsageRules { get; set; } public string[] AllowedRoles { get; set; } = []; public string? AccessRule { get; set; } public bool IsActive { get; set; } public bool IsUnderMaintenance { get; set; } }
 enum BookingStatus { Pending, Approved, Rejected, Cancelled }
 class Booking { public Guid Id { get; set; } public Guid HallId { get; set; } public Hall? Hall { get; set; } public Guid? OrgUnitId { get; set; } public OrgUnit? OrgUnit { get; set; } public Guid CreatedById { get; set; } public Guid? DecidedById { get; set; } public string EventName { get; set; } = ""; public string Purpose { get; set; } = ""; public DateTime Date { get; set; } public TimeOnly StartTime { get; set; } public TimeOnly EndTime { get; set; } public int AttendeeCount { get; set; } public bool NeedsSound { get; set; } public bool NeedsMedia { get; set; } public string Notes { get; set; } = ""; public string Priority { get; set; } = "P5"; public BookingStatus Status { get; set; } public string? DecisionNote { get; set; } public DateTime CreatedAt { get; set; } = DateTime.UtcNow; public DateTime? DecidedAt { get; set; } }
-class BookingChangeRequest { public Guid Id { get; set; } public Guid BookingId { get; set; } public Guid RequestedById { get; set; } public string Reason { get; set; } = ""; public DateTime? ProposedDate { get; set; } public TimeOnly? ProposedStart { get; set; } public TimeOnly? ProposedEnd { get; set; } public string Status { get; set; } = "Pending"; public DateTime CreatedAt { get; set; } }
+class BookingChangeRequest { public Guid Id { get; set; } public Guid BookingId { get; set; } public Guid RequestedById { get; set; } public string Reason { get; set; } = ""; public DateTime? ProposedDate { get; set; } public TimeOnly? ProposedStart { get; set; } public TimeOnly? ProposedEnd { get; set; } public string Status { get; set; } = "Pending"; public string? DecisionNote { get; set; } public DateTime CreatedAt { get; set; } public DateTime? DecidedAt { get; set; } }
 class AuditEntry { public Guid Id { get; set; } public Guid? ActorId { get; set; } public string ActorName { get; set; } = ""; public string Action { get; set; } = ""; public string Entity { get; set; } = ""; public string EntityId { get; set; } = ""; public string? Details { get; set; } public DateTime CreatedAt { get; set; } }
 class Notification { public Guid Id { get; set; } public Guid UserId { get; set; } public string Title { get; set; } = ""; public string Message { get; set; } = ""; public DateTime CreatedAt { get; set; } public DateTime? ReadAt { get; set; } }
 class WorkTask { public Guid Id { get; set; } public Guid BookingId { get; set; } public string TaskType { get; set; } = ""; public Guid? AssigneeId { get; set; } public string Status { get; set; } = "Open"; public string? Notes { get; set; } public DateTime CreatedAt { get; set; } = DateTime.UtcNow; }
@@ -290,4 +355,4 @@ record LoginDto(string Email, string Password);
 record HallDto(string Name, int SortOrder, int? Capacity, string? Building, string? Floor, string[] Equipment, string? UsageRules, string[] AllowedRoles, string? AccessRule);
 record CreateBookingDto(Guid HallId, string EventName, string Purpose, DateTime Date, string StartTime, string EndTime, int AttendeeCount, bool NeedsSound, bool NeedsMedia, string? Notes);
 record DecisionDto(string Decision, string? Reason);
-record ChangeRequestDto(string Reason, DateTime? ProposedDate, string? ProposedStart, string? ProposedEnd);
+record ChangeRequestDto(string Reason, DateTime? ProposedDate, string? ProposedStart, string? ProposedEnd);\nrecord CreateUserDto(string FullName, string Email, string TemporaryPassword, string Role, string? Priority, Guid? OrgUnitId);\nrecord UpdateBookingDto(string EventName, string Purpose, DateTime Date, string StartTime, string EndTime, int AttendeeCount, bool NeedsSound, bool NeedsMedia, string? Notes);\nrecord ChangeDecisionDto(bool Approve, string? Reason);
