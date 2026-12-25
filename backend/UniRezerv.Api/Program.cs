@@ -407,16 +407,25 @@ app.MapGet("/api/notifications", async (AppDb db, ClaimsPrincipal p) =>
 }).RequireAuthorization();
 
 app.MapGet("/api/audit", async (AppDb db) => Results.Ok(await db.AuditEntries.OrderByDescending(x => x.CreatedAt).Take(500).ToListAsync())).RequireAuthorization("Admin");
-app.MapGet("/api/reports/overview", async (AppDb db) => Results.Ok(new
+app.MapGet("/api/reports/overview", async (AppDb db, ClaimsPrincipal p) =>
 {
-    total = await db.Bookings.CountAsync(),
-    pending = await db.Bookings.CountAsync(x => x.Status == BookingStatus.Pending),
-    approved = await db.Bookings.CountAsync(x => x.Status == BookingStatus.Approved),
-    rejected = await db.Bookings.CountAsync(x => x.Status == BookingStatus.Rejected),
-    rooms = await db.Halls.CountAsync(),
-    soundRequests = await db.Bookings.CountAsync(x => x.NeedsSound),
-    mediaRequests = await db.Bookings.CountAsync(x => x.NeedsMedia)
-})).RequireAuthorization("ReportReader");
+    var query = db.Bookings.AsQueryable();
+    if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "reports.read"))
+    {
+        var unit = p.FindFirstValue("orgUnitId");
+        query = query.Where(x => unit != null && x.OrgUnitId.ToString() == unit);
+    }
+    return Results.Ok(new
+    {
+        total = await query.CountAsync(),
+        pending = await query.CountAsync(x => x.Status == BookingStatus.Pending),
+        approved = await query.CountAsync(x => x.Status == BookingStatus.Approved),
+        rejected = await query.CountAsync(x => x.Status == BookingStatus.Rejected),
+        rooms = await db.Halls.CountAsync(),
+        soundRequests = await query.CountAsync(x => x.NeedsSound),
+        mediaRequests = await query.CountAsync(x => x.NeedsMedia)
+    });
+}).RequireAuthorization("ReportReader");
 
 
 app.MapGet("/api/calendar", async (DateTime? from, DateTime? to, Guid? hallId, AppDb db, ClaimsPrincipal p) =>
@@ -539,9 +548,10 @@ app.MapPut("/api/admin/users/{id:guid}", async (Guid id, AdminUserUpdateDto dto,
     return Results.Ok(new { user.Id, user.FullName, user.Email, user.Role, user.Priority, user.OrgUnitId, user.IsActive });
 }).RequireAuthorization("Admin");
 
-app.MapGet("/api/reports/detailed", async (DateTime? from, DateTime? to, AppDb db) =>
+app.MapGet("/api/reports/detailed", async (DateTime? from, DateTime? to, AppDb db, ClaimsPrincipal p) =>
 {
     var query = db.Bookings.Include(x => x.Hall).Include(x => x.OrgUnit).AsQueryable();
+    if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "reports.read")) { var unit = p.FindFirstValue("orgUnitId"); query = query.Where(x => unit != null && x.OrgUnitId.ToString() == unit); }
     if (from.HasValue) query = query.Where(x => x.Date >= from.Value.Date);
     if (to.HasValue) query = query.Where(x => x.Date <= to.Value.Date);
     var rows = await query.ToListAsync();
@@ -564,11 +574,14 @@ app.MapPost("/api/notifications/{id:guid}/read", async (Guid id, AppDb db, Claim
     item.ReadAt = DateTime.UtcNow; await db.SaveChangesAsync(); return Results.Ok(item);
 }).RequireAuthorization();
 
-app.MapGet("/api/reports/daily-operations", async (DateTime? date, AppDb db) =>
+app.MapGet("/api/reports/daily-operations", async (DateTime? date, AppDb db, ClaimsPrincipal p) =>
 {
     var day = DateTime.SpecifyKind((date ?? DateTime.UtcNow).Date, DateTimeKind.Utc);
-    var bookings = await db.Bookings.Include(x => x.Hall).Where(x => x.Date == day && x.Status == BookingStatus.Approved).OrderBy(x => x.StartTime).ToListAsync();
-    var tasks = await db.WorkTasks.Include(x => x.Assignee).Where(x => x.Booking != null && x.Booking.Date == day).OrderBy(x => x.DueAt).ToListAsync();
+    var bookingsQuery = db.Bookings.Include(x => x.Hall).Where(x => x.Date == day && x.Status == BookingStatus.Approved).AsQueryable();
+    var tasksQuery = db.WorkTasks.Include(x => x.Assignee).Where(x => x.Booking != null && x.Booking.Date == day).AsQueryable();
+    if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "reports.read")) { var unit = p.FindFirstValue("orgUnitId"); bookingsQuery = bookingsQuery.Where(x => unit != null && x.OrgUnitId.ToString() == unit); tasksQuery = tasksQuery.Where(x => unit != null && x.Booking!.OrgUnitId.ToString() == unit); }
+    var bookings = await bookingsQuery.OrderBy(x => x.StartTime).ToListAsync();
+    var tasks = await tasksQuery.OrderBy(x => x.DueAt).ToListAsync();
     return Results.Ok(new { date = day, bookings, tasks, incompleteTasks = tasks.Count(x => x.Status != "Completed") });
 }).RequireAuthorization("ReportReader");
 
