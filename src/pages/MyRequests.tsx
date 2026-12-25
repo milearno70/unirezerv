@@ -58,7 +58,11 @@ function RequestsView({
   const [editSubmitted,setEditSubmitted] = useState(false)
   const editMutation = useMutation({mutationFn:()=>requestApi('/api/reservations/'+editRequestId,{method:'PATCH',body:JSON.stringify(editForm)}),onSuccess:()=>{setEditRequestId(null);void queryClient.invalidateQueries({queryKey:queryKeys.reservations});setEditSubmitted(true)}})
   const changeRequestMutation = useMutation({mutationFn:()=>requestApi('/api/reservations/'+changeRequestId+'/change-requests',{method:'POST',body:JSON.stringify({reason:changeForm.reason,proposedDate:changeForm.proposedDate||null,proposedStart:changeForm.proposedStart||null,proposedEnd:changeForm.proposedEnd||null})}),onSuccess:()=>{setChangeRequestId(null);setChangeForm({reason:'',proposedDate:'',proposedStart:'',proposedEnd:''});setChangeSubmitted(true)}})
-  const requests = (requestsQuery.data ?? []).filter((request) => request.applicant === user?.name)
+  // The API already applies the caller's visibility scope (own, organizational unit, or global).
+  // Keep the local-only mock data isolated to the signed-in applicant.
+  const requests = isMockApi
+    ? (requestsQuery.data ?? []).filter((request) => request.applicant === user?.name)
+    : (requestsQuery.data ?? [])
   const filteredRequests = requests.filter((request) => {
     if (selectedFilter === 'all') return true
     if (selectedFilter === 'history') {
