@@ -8,6 +8,7 @@ import { queryKeys } from '../../api/queryKeys'
 import { listRooms } from '../../api/rooms'
 
 type OrgUnit = { id: string; name: string; type: string; parentName: string | null; isActive: boolean }
+type AuditRow = { id:string; actorName:string; action:string; entity:string; entityId:string; createdAt:string; details?:string|null }
 
 const NOTIFICATION_RULES = [
   { icon: 'mark_email_unread', title: 'adminNotifyNewTitle', description: 'adminNotifyNewDescription' },
@@ -22,12 +23,14 @@ export default function AdminSettings() {
   const [unitDrafts,setUnitDrafts] = useState<Record<string,Partial<OrgUnit>>>({})
   const roomsQuery = useQuery({ queryKey: queryKeys.rooms, queryFn: listRooms })
   const unitsQuery = useQuery({queryKey:['org-units'],queryFn:()=>requestApi<OrgUnit[]>('/api/admin/org-units')})
+  const auditQuery = useQuery({queryKey:['admin-audit'],queryFn:()=>requestApi<AuditRow[]>('/api/audit')})
   const createUnit = useMutation({mutationFn:()=>requestApi<OrgUnit>('/api/admin/org-units',{method:'POST',body:JSON.stringify({...newUnit,parentName:newUnit.parentName||null,isActive:true})}),onSuccess:()=>{setNewUnit({name:'',type:'DEPARTMENT',parentName:''});void client.invalidateQueries({queryKey:['org-units']})}})
   const updateUnit = useMutation({mutationFn:(unit:OrgUnit)=>requestApi<OrgUnit>(`/api/admin/org-units/${unit.id}`,{method:'PUT',body:JSON.stringify(unit)}),onSuccess:()=>{setUnitDrafts({});void client.invalidateQueries({queryKey:['org-units']})}})
-  if (roomsQuery.isPending || unitsQuery.isPending) return <AsyncState loading />
-  if (roomsQuery.isError || unitsQuery.isError) return <AsyncState loading={false} error={roomsQuery.error ?? unitsQuery.error} />
+  if (roomsQuery.isPending || unitsQuery.isPending || auditQuery.isPending) return <AsyncState loading />
+  if (roomsQuery.isError || unitsQuery.isError || auditQuery.isError) return <AsyncState loading={false} error={roomsQuery.error ?? unitsQuery.error} />
   const rooms = roomsQuery.data
   const units = unitsQuery.data ?? []
+  const auditRows = auditQuery.data ?? []
 
   return (
     <>
@@ -89,6 +92,12 @@ export default function AdminSettings() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark rounded p-lg flex flex-col gap-md">
+        <div><h2 className="font-title text-title-lg text-navy dark:text-on-navy">Audit tarixçəsi</h2><p className="mt-xs text-sm text-secondary-text">İstifadəçi, rol, struktur vahidi, sifariş və tapşırıq dəyişiklikləri serverdə saxlanılır.</p></div>
+        <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left"><thead><tr className="border-b border-border-subtle text-xs uppercase text-secondary-text"><th className="p-sm">Tarix</th><th className="p-sm">İcra edən</th><th className="p-sm">Əməliyyat</th><th className="p-sm">Obyekt</th><th className="p-sm">ID</th></tr></thead><tbody>{auditRows.slice(0,50).map(row=><tr key={row.id} className="border-b border-border-subtle"><td className="p-sm text-sm whitespace-nowrap">{new Date(row.createdAt).toLocaleString()}</td><td className="p-sm text-sm">{row.actorName}</td><td className="p-sm text-sm">{row.action}</td><td className="p-sm text-sm">{row.entity}</td><td className="p-sm font-mono text-xs">{row.entityId}</td></tr>)}</tbody></table></div>
+        {auditRows.length===0&&<p className="text-sm text-secondary-text">Audit qeydi yoxdur.</p>}
       </section>
 
       <section className="bg-blue-tint dark:bg-primary/15 border border-primary/30 rounded p-lg flex items-start gap-md">
