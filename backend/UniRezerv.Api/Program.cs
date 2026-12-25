@@ -69,7 +69,7 @@ using (var scope = app.Services.CreateScope())
         DO $ BEGIN
           IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'EX_Bookings_Hall_Date_Time_Approved') THEN
             ALTER TABLE "Bookings" ADD CONSTRAINT "EX_Bookings_Hall_Date_Time_Approved"
-            EXCLUDE USING gist ("HallId" WITH =, tsrange("Date" + "StartTime", "Date" + "EndTime", '[)') WITH &&)
+            EXCLUDE USING gist ("HallId" WITH =, tsrange((("Date" AT TIME ZONE 'UTC')::date + "StartTime"), (("Date" AT TIME ZONE 'UTC')::date + "EndTime"), '[)') WITH &&)
             WHERE ("Status" = 'Approved');
           END IF;
         END $;
@@ -239,7 +239,7 @@ app.MapPost("/api/reservations", async (CreateBookingDto dto, AppDb db, ClaimsPr
     var orgIdText = p.FindFirstValue("orgUnitId");
     var orgId = Guid.TryParse(orgIdText, out var parsedOrg) ? parsedOrg : (Guid?)null;
     if (hall.Capacity is int cap && dto.AttendeeCount > cap) return Results.BadRequest(new { error = "capacity_exceeded", capacity = cap });
-    var overlap = await db.Bookings.AnyAsync(x => x.HallId == dto.HallId && x.Date == dto.Date.Date &&
+    var overlap = await db.Bookings.AnyAsync(x => x.HallId == dto.HallId && x.Date == DateTime.SpecifyKind(dto.Date.Date, DateTimeKind.Utc) &&
         x.Status == BookingStatus.Approved && x.StartTime < end && x.EndTime > start);
     if (overlap) return Results.Conflict(new { error = "approved_booking_conflict" });
     var priority = p.FindFirstValue("priority") ?? "P5";
@@ -247,7 +247,7 @@ app.MapPost("/api/reservations", async (CreateBookingDto dto, AppDb db, ClaimsPr
     var booking = new Booking
     {
         HallId = hall.Id, OrgUnitId = orgId, CreatedById = userId, EventName = dto.EventName.Trim(),
-        Purpose = dto.Purpose.Trim(), Date = dto.Date.Date, StartTime = start, EndTime = end,
+        Purpose = dto.Purpose.Trim(), Date = DateTime.SpecifyKind(dto.Date.Date, DateTimeKind.Utc), StartTime = start, EndTime = end,
         AttendeeCount = dto.AttendeeCount, NeedsSound = dto.NeedsSound, NeedsMedia = dto.NeedsMedia,
         Notes = dto.Notes?.Trim() ?? "", Priority = priority, Status = BookingStatus.Pending
     };
@@ -344,7 +344,7 @@ app.MapPost("/api/reservations/{id:guid}/change-requests", async (Guid id, Chang
     if (booking.CreatedById != actor && p.FindFirstValue(ClaimTypes.Role) != Roles.Admin) return Results.Forbid();
     var hours = (booking.Date.Date.Add(booking.StartTime.ToTimeSpan()) - DateTime.UtcNow).TotalHours;
     if (hours >= 24) return Results.BadRequest(new { error = "use_direct_update_within_24h_rule" });
-    var request = new BookingChangeRequest { BookingId = id, RequestedById = actor, Reason = dto.Reason.Trim(), OriginalEventName = booking.EventName, OriginalDate = booking.Date, OriginalStart = booking.StartTime, OriginalEnd = booking.EndTime, ProposedDate = dto.ProposedDate?.Date, ProposedStart = dto.ProposedStart is null ? null : TimeOnly.Parse(dto.ProposedStart), ProposedEnd = dto.ProposedEnd is null ? null : TimeOnly.Parse(dto.ProposedEnd), Status = "Pending", CreatedAt = DateTime.UtcNow };
+    var request = new BookingChangeRequest { BookingId = id, RequestedById = actor, Reason = dto.Reason.Trim(), OriginalEventName = booking.EventName, OriginalDate = booking.Date, OriginalStart = booking.StartTime, OriginalEnd = booking.EndTime, ProposedDate = dto.ProposedDate.HasValue ? DateTime.SpecifyKind(dto.ProposedDate.Value.Date, DateTimeKind.Utc) : null, ProposedStart = dto.ProposedStart is null ? null : TimeOnly.Parse(dto.ProposedStart), ProposedEnd = dto.ProposedEnd is null ? null : TimeOnly.Parse(dto.ProposedEnd), Status = "Pending", CreatedAt = DateTime.UtcNow };
     db.ChangeRequests.Add(request);
     await db.SaveChangesAsync();
     await Audit(db, p, "booking.change_requested", "Booking", id.ToString(), dto);
@@ -409,8 +409,8 @@ app.MapGet("/api/calendar", async (DateTime? from, DateTime? to, Guid? hallId, A
 {
     var role = p.FindFirstValue(ClaimTypes.Role) ?? "";
     var query = db.Bookings.Include(x => x.Hall).Include(x => x.OrgUnit).Include(x => x.CreatedBy).AsQueryable();
-    if (from.HasValue) query = query.Where(x => x.Date >= from.Value.Date);
-    if (to.HasValue) query = query.Where(x => x.Date <= to.Value.Date);
+    if (from.HasValue) query = query.Where(x => x.Date >= DateTime.SpecifyKind(from.Value.Date, DateTimeKind.Utc));
+    if (to.HasValue) query = query.Where(x => x.Date <= DateTime.SpecifyKind(to.Value.Date, DateTimeKind.Utc));
     if (hallId.HasValue) query = query.Where(x => x.HallId == hallId.Value);
     if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "calendar.read.all"))
     {
@@ -552,7 +552,7 @@ app.MapPost("/api/notifications/{id:guid}/read", async (Guid id, AppDb db, Claim
 
 app.MapGet("/api/reports/daily-operations", async (DateTime? date, AppDb db) =>
 {
-    var day = (date ?? DateTime.UtcNow).Date;
+    var day = DateTime.SpecifyKind((date ?? DateTime.UtcNow).Date, DateTimeKind.Utc);
     var bookings = await db.Bookings.Include(x => x.Hall).Where(x => x.Date == day && x.Status == BookingStatus.Approved).OrderBy(x => x.StartTime).ToListAsync();
     var tasks = await db.WorkTasks.Include(x => x.Assignee).Where(x => x.Booking != null && x.Booking.Date == day).OrderBy(x => x.DueAt).ToListAsync();
     return Results.Ok(new { date = day, bookings, tasks, incompleteTasks = tasks.Count(x => x.Status != "Completed") });
