@@ -57,9 +57,16 @@ const restrictedEmail=`restricted-${Date.now()}@example.test`
 await call('/api/users',{token:adminToken,method:'POST',body:{fullName:'CI Restricted Approver',email:restrictedEmail,temporaryPassword:userPassword,role:restrictedRoleKey,priority:'P5',orgUnitId:unit.id},expected:[201]})
 const restrictedLogin=await call('/api/auth/login',{method:'POST',body:{email:restrictedEmail,password:userPassword}})
 await call(`/api/reservations/${booking.id}/decision`,{token:restrictedLogin.accessToken,method:'POST',body:{decision:'reject',reason:'Must be denied by priority rank'},expected:[403]})
+const scopedRoleKey=`ci_scoped_approver_${Date.now()}`
+await call('/api/admin/roles',{token:adminToken,method:'POST',body:{key:scopedRoleKey,name:'CI Scoped Approver',permissions:['reservations.approve']},expected:[201]})
+const scopedEmail=`scoped-${Date.now()}@example.test`
+await call('/api/users',{token:adminToken,method:'POST',body:{fullName:'CI Out-of-Scope Approver',email:scopedEmail,temporaryPassword:userPassword,role:scopedRoleKey,priority:'P3',orgUnitId:units[1].id},expected:[201]})
+const scopedLogin=await call('/api/auth/login',{method:'POST',body:{email:scopedEmail,password:userPassword}})
+await call(`/api/reservations/${booking.id}/decision`,{token:scopedLogin.accessToken,method:'POST',body:{decision:'reject',reason:'Must be denied by organizational scope'},expected:[403]})
 await call(`/api/reservations/${booking.id}/decision`,{token:adminToken,method:'POST',body:{decision:'approve',reason:'CI approval'},expected:[200]})
 const tasks=await call('/api/tasks',{token:adminToken})
 if(!Array.isArray(tasks))throw new Error('Task API did not return a list')
+if(tasks.filter(x=>x.bookingId===booking.id).length<4)throw new Error('Required operational tasks were not generated when no assignees are configured')
 await call('/api/tasks',{token:adminToken,method:'POST',body:{bookingId:booking.id,title:'CI follow-up task',taskType:'COORDINATION',assigneeId:null,dueAt:null,notes:'smoke test'},expected:[201]})
 const report=await call('/api/reports/detailed',{token:adminToken})
 if(typeof report.total!=='number'||report.total<1)throw new Error('Detailed report did not include created booking')
