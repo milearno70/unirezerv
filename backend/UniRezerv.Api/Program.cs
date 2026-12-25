@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text;
 using Npgsql;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -147,7 +148,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "Healthy", service = "UniR
 app.MapPost("/api/auth/login", async (LoginDto dto, AppDb db, IPasswordHasher<AppUser> hasher) =>
 {
     var user = await db.Users.Include(x => x.OrgUnit).SingleOrDefaultAsync(x => x.Email == dto.Email.Trim().ToLowerInvariant());
-    if (user is null || !user.IsActive || (user.LockoutEnd.HasValue && user.LockoutEnd > DateTimeOffset.UtcNow)) return Results.Unauthorized();
+    if (user is null || !user.IsActive || string.IsNullOrWhiteSpace(user.PasswordHash) || (user.LockoutEnd.HasValue && user.LockoutEnd > DateTimeOffset.UtcNow)) return Results.Unauthorized();
     if (hasher.VerifyHashedPassword(user, user.PasswordHash, dto.Password) == PasswordVerificationResult.Failed)
     {
         user.AccessFailedCount++;
@@ -162,7 +163,7 @@ app.MapPost("/api/auth/login", async (LoginDto dto, AppDb db, IPasswordHasher<Ap
     {
         new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
         new Claim(ClaimTypes.Name, user.FullName),
-        new Claim(ClaimTypes.Email, user.Email),
+        new Claim(ClaimTypes.Email, user.Email ?? ""),
         new Claim(ClaimTypes.Role, user.Role),
         new Claim("priority", user.Priority ?? ""),
         new Claim("orgUnitId", user.OrgUnitId?.ToString() ?? ""),
@@ -610,7 +611,7 @@ class RoleDefinition { public string Key { get; set; } = ""; public string Name 
 class PriorityDefinition { public string Code { get; set; } = ""; public string Label { get; set; } = ""; public int Rank { get; set; } }
 record TaskCreateDto(Guid BookingId, string Title, string TaskType, Guid? AssigneeId, DateTime? DueAt, string? Notes);
 record TaskUpdateDto(string Status, string? Notes);
-record RoleDefinitionDto(string Name, string[] Permissions);
+record RoleDefinitionDto(string Name, string[] Permissions, string? Key = null);
 record OrgUnitDto(string Name, string Type, string? ParentName, bool IsActive = true);
 record AdminUserUpdateDto(string Role, string? Priority, Guid? OrgUnitId, bool IsActive);
 record PriorityUpdateDto(string Code, string Label, int Rank);
