@@ -63,6 +63,21 @@ const scopedEmail=`scoped-${Date.now()}@example.test`
 await call('/api/users',{token:adminToken,method:'POST',body:{fullName:'CI Out-of-Scope Approver',email:scopedEmail,temporaryPassword:userPassword,role:scopedRoleKey,priority:'P3',orgUnitId:units[1].id},expected:[201]})
 const scopedLogin=await call('/api/auth/login',{method:'POST',body:{email:scopedEmail,password:userPassword}})
 await call(`/api/reservations/${booking.id}/decision`,{token:scopedLogin.accessToken,method:'POST',body:{decision:'reject',reason:'Must be denied by organizational scope'},expected:[403]})
+const parentUnit=units.find(x=>x.name==='Rektorluq')
+const childUnit=units.find(x=>x.parentName==='Rektorluq')
+if(!parentUnit||!childUnit)throw new Error('Seeded parent/child organization units are required for scope regression test')
+const childEmail=`child-requester-${Date.now()}@example.test`
+await call('/api/users',{token:adminToken,method:'POST',body:{fullName:'CI Child Unit Requester',email:childEmail,temporaryPassword:userPassword,role:'department',priority:'P4',orgUnitId:childUnit.id},expected:[201]})
+const childLogin=await call('/api/auth/login',{method:'POST',body:{email:childEmail,password:userPassword}})
+const childBooking=await call('/api/reservations',{token:childLogin.accessToken,method:'POST',body:{hallId:hall.id,eventName:'CI Child Unit Event',purpose:'Organization visibility regression test',date,startTime:'12:00',endTime:'13:00',attendeeCount:2,needsSound:false,needsMedia:false,notes:'child unit test'},expected:[201]})
+const parentRoleKey=`ci_parent_approver_${Date.now()}`
+await call('/api/admin/roles',{token:adminToken,method:'POST',body:{key:parentRoleKey,name:'CI Parent Unit Approver',permissions:['reservations.approve','calendar.read.unit']},expected:[201]})
+const parentEmail=`parent-approver-${Date.now()}@example.test`
+await call('/api/users',{token:adminToken,method:'POST',body:{fullName:'CI Parent Unit Approver',email:parentEmail,temporaryPassword:userPassword,role:parentRoleKey,priority:'P3',orgUnitId:parentUnit.id},expected:[201]})
+const parentLogin=await call('/api/auth/login',{method:'POST',body:{email:parentEmail,password:userPassword}})
+const parentReservations=await call('/api/reservations',{token:parentLogin.accessToken})
+if(!parentReservations.some(x=>x.id===childBooking.id))throw new Error('Parent unit approver cannot see child unit reservation')
+await call(`/api/reservations/${childBooking.id}/decision`,{token:parentLogin.accessToken,method:'POST',body:{decision:'approve',reason:'Parent unit approval scope test'},expected:[200]})
 await call(`/api/reservations/${booking.id}/decision`,{token:adminToken,method:'POST',body:{decision:'approve',reason:'CI approval'},expected:[200]})
 const tasks=await call('/api/tasks',{token:adminToken})
 if(!Array.isArray(tasks))throw new Error('Task API did not return a list')
