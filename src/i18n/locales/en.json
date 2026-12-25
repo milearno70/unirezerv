@@ -318,5 +318,6 @@
   "capacityPending": "Capacity to be confirmed",
   "navTasks": "Tasks",
   "tasksSubtitle": "Coordination and technical preparation tasks for approved events.",
-  "navCalendar": "Calendar"
+  "navCalendar": "Calendar",
+  "navManageHalls": "Manage halls"
 }
