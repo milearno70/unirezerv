@@ -17,10 +17,7 @@ printf "Type RESTORE to continue: "
 read confirmation
 [ "$confirmation" = "RESTORE" ] || { echo "Restore cancelled."; exit 1; }
 
-set -a
-. ./.env
-set +a
-
+# Docker Compose reads .env itself; do not source it as shell code.
 docker compose exec -T db pg_restore \
   --clean --if-exists --no-owner --exit-on-error \
   --username "${POSTGRES_USER:-unirezerv}" \
