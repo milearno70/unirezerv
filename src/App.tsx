@@ -20,6 +20,7 @@ const AdminPriority = lazy(() => import('./pages/admin/AdminPriority'))
 const AdminReports = lazy(() => import('./pages/admin/AdminReports'))
 const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'))
 const TaskBoard = lazy(() => import('./pages/TaskBoard'))
+const CalendarPage = lazy(() => import('./pages/CalendarPage'))
 
 function ProtectedRoute({
   children,
@@ -60,9 +61,11 @@ export default function App() {
             <Route path="/reservations/new" element={<NewReservation />} />
             <Route path="/my-requests" element={<MyRequests />} />
             <Route path="/tasks" element={<TaskBoard />} />
+            <Route path="/calendar" element={<CalendarPage />} />
           </Route>
 
           <Route element={<ProtectedRoute adminOnly><AppLayout variant="admin" /></ProtectedRoute>}>
+            <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/admin" element={<AdminDashboard />} />
             <Route path="/admin/requests" element={<AdminRequests />} />
             <Route path="/admin/users" element={<AdminUsers />} />
