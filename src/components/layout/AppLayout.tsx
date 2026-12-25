@@ -127,7 +127,8 @@ export default function AppLayout({ variant }: { variant: Variant }) {
 
   const isAdmin = variant === 'admin'
   if (!user) return null
-  const nav = isAdmin ? ADMIN_NAV : USER_NAV
+  const canAccessTasks = ['system_admin','event_coordinator','general_supervisor','sound_operator','media_coordinator','room_supervisor','facilities'].includes(user.systemRole ?? '')
+  const nav = (isAdmin ? ADMIN_NAV : USER_NAV).filter(item => item.to !== '/tasks' || canAccessTasks)
   const isSuperadmin = user.role === 'superadmin'
   const notificationItems = isMockApi
     ? getNotificationItems(user, isAdmin, reservationsQuery.data ?? [], logsQuery.data ?? [])
