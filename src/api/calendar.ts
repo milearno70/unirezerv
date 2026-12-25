@@ -1,4 +1,5 @@
 import { listReservations } from './reservations'
+import { listRooms } from './rooms'
 import { isMockApi, requestApi } from './client'
 import type { Reservation } from '../types/reservation'
 
@@ -10,7 +11,9 @@ type CalendarDto = {
 export async function listCalendar(from:string,to:string,hallId?:string):Promise<Reservation[]> {
   if (isMockApi) {
     const rows=await listReservations()
-    return rows.filter(row=>row.date>=from&&row.date<=to&&(!hallId||row.room===hallId))
+    const rooms=await listRooms()
+    const hallName=hallId?rooms.find(room=>room.id===hallId)?.name:undefined
+    return rows.filter(row=>row.date>=from&&row.date<=to&&(!hallName||row.room===hallName))
   }
   const params=new URLSearchParams({from,to})
   if(hallId)params.set('hallId',hallId)
