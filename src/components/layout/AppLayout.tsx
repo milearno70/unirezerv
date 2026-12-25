@@ -46,8 +46,8 @@ const USER_NAV: NavItem[] = [
 const ADMIN_NAV: NavItem[] = [
   { labelKey: 'navDashboard', icon: 'dashboard', to: '/admin' },
   { labelKey: 'navRequests', icon: 'assignment', to: '/admin/requests', badge: 'adminPending' },
-  { labelKey: 'navCalendar', icon: 'calendar_month', to: '/calendar' },
-  { labelKey: 'navTasks', icon: 'task_alt', to: '/tasks' },
+  { labelKey: 'navCalendar', icon: 'calendar_month', to: '/admin/calendar' },
+  { labelKey: 'navTasks', icon: 'task_alt', to: '/admin/tasks' },
   { labelKey: 'navRooms', icon: 'meeting_room', to: '/reservations', tab: 'rooms' },
   { labelKey: 'navManageHalls', icon: 'edit_location_alt', to: '/admin/halls' },
   { labelKey: 'navEquipment', icon: 'devices', to: '/reservations', tab: 'equipment' },
