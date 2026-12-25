@@ -17,19 +17,19 @@ function mapRole(role: string): UserRole {
   if (role === 'facilities') return 'facilities'
   return 'department'
 }
-function toApiUser(user: { fullName: string; email: string; role: string; priority: string | null; department?: string | null }): AuthUser {
+function toApiUser(user: { fullName: string; email: string; role: string; priority: string | null; department?: string | null; permissions?: string[] }): AuthUser {
   const role = mapRole(user.role)
   const initials = user.fullName.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toLocaleUpperCase()
-  return { name: user.fullName, email: user.email, initials, department: user.department ?? '', role, priority: (user.priority as AuthUser['priority']) ?? rolePriority[role], systemRole: user.role }
+  return { name: user.fullName, email: user.email, initials, department: user.department ?? '', role, priority: (user.priority as AuthUser['priority']) ?? rolePriority[role], systemRole: user.role, permissions: user.permissions ?? [] }
 }
 function toDemoUser(user: (typeof demoUsers)[number]): AuthUser {
   const { password: _password, ...publicUser } = user
-  return { ...publicUser, priority: rolePriority[user.role] }
+  return { ...publicUser, priority: rolePriority[user.role], permissions: user.role === 'superadmin' ? ['*'] : user.role === 'rector' || user.role === 'vice_rector' ? ['calendar.read.all','reports.read','reservations.approve'] : ['calendar.read.unit'] }
 }
 export async function login(email: string, password: string): Promise<AuthUser> {
   if (!isMockApi) {
     try {
-      const response = await requestApi<{ accessToken: string; user: { fullName: string; email: string; role: string; priority: string | null; department?: string } }>('/api/auth/login', {
+      const response = await requestApi<{ accessToken: string; user: { fullName: string; email: string; role: string; priority: string | null; department?: string; permissions: string[] } }>('/api/auth/login', {
         method: 'POST', body: JSON.stringify({ email: email.trim(), password }),
       })
       setAccessToken(response.accessToken)
@@ -56,8 +56,8 @@ export async function getSession(): Promise<AuthUser | null> {
   if (!isMockApi) {
     if (!getAccessToken()) return null
     try {
-      const response = await requestApi<{ user: { name: string; email: string; role: string; priority: string | null; department?: string | null } }>('/api/auth/session')
-      return toApiUser({ fullName: response.user.name, email: response.user.email, role: response.user.role, priority: response.user.priority, department: response.user.department })
+      const response = await requestApi<{ user: { name: string; email: string; role: string; priority: string | null; department?: string | null; permissions: string[] } }>('/api/auth/session')
+      return toApiUser({ fullName: response.user.name, email: response.user.email, role: response.user.role, priority: response.user.priority, department: response.user.department, permissions: response.user.permissions })
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return null
       throw error
