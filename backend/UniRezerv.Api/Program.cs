@@ -197,7 +197,7 @@ app.MapPost("/api/users", async (CreateUserDto dto, AppDb db, IPasswordHasher<Ap
 app.MapGet("/api/rooms", async (AppDb db) => Results.Ok(await db.Halls.OrderBy(x => x.SortOrder).ToListAsync())).RequireAuthorization();
 app.MapPost("/api/rooms", async (HallDto dto, AppDb db, ClaimsPrincipal p) =>
 {
-    var hall = new Hall { Name = dto.Name.Trim(), SortOrder = dto.SortOrder, Capacity = dto.Capacity, Building = dto.Building, Floor = dto.Floor, Equipment = dto.Equipment, UsageRules = dto.UsageRules, AllowedRoles = dto.AllowedRoles, IsActive = true, AccessRule = dto.AccessRule };
+    var hall = new Hall { Name = dto.Name.Trim(), SortOrder = dto.SortOrder, Capacity = dto.Capacity, Building = dto.Building, Floor = dto.Floor, Equipment = dto.Equipment, UsageRules = dto.UsageRules, AllowedRoles = dto.AllowedRoles, IsActive = dto.IsActive, IsUnderMaintenance = dto.IsUnderMaintenance, AccessRule = dto.AccessRule };
     db.Halls.Add(hall);
     await db.SaveChangesAsync();
     await Audit(db, p, "hall.created", "Hall", hall.Id.ToString(), new { hall.Name });
@@ -210,7 +210,7 @@ app.MapPut("/api/rooms/{id:guid}", async (Guid id, HallDto dto, AppDb db, Claims
     if (hall is null) return Results.NotFound();
     hall.Name = dto.Name.Trim(); hall.SortOrder = dto.SortOrder; hall.Capacity = dto.Capacity;
     hall.Building = dto.Building; hall.Floor = dto.Floor; hall.Equipment = dto.Equipment;
-    hall.UsageRules = dto.UsageRules; hall.AllowedRoles = dto.AllowedRoles; hall.AccessRule = dto.AccessRule;
+    hall.UsageRules = dto.UsageRules; hall.AllowedRoles = dto.AllowedRoles; hall.IsActive = dto.IsActive; hall.IsUnderMaintenance = dto.IsUnderMaintenance; hall.AccessRule = dto.AccessRule;
     await db.SaveChangesAsync();
     await Audit(db, p, "hall.updated", "Hall", id.ToString(), dto);
     return Results.Ok(hall);
@@ -615,7 +615,7 @@ record OrgUnitDto(string Name, string Type, string? ParentName, bool IsActive = 
 record AdminUserUpdateDto(string Role, string? Priority, Guid? OrgUnitId, bool IsActive);
 record PriorityUpdateDto(string Code, string Label, int Rank);
 record LoginDto(string Email, string Password);
-record HallDto(string Name, int SortOrder, int? Capacity, string? Building, string? Floor, string[] Equipment, string? UsageRules, string[] AllowedRoles, string? AccessRule);
+record HallDto(string Name, int SortOrder, int? Capacity, string? Building, string? Floor, string[] Equipment, string? UsageRules, string[] AllowedRoles, string? AccessRule, bool IsActive = true, bool IsUnderMaintenance = false);
 record CreateBookingDto(Guid HallId, string EventName, string Purpose, DateTime Date, string StartTime, string EndTime, int AttendeeCount, bool NeedsSound, bool NeedsMedia, string? Notes);
 record DecisionDto(string Decision, string? Reason);
 record ChangeRequestDto(string Reason, DateTime? ProposedDate, string? ProposedStart, string? ProposedEnd);
