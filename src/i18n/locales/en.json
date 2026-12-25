@@ -317,5 +317,6 @@
   "hallEquipmentPending": "Equipment details to be confirmed",
   "capacityPending": "Capacity to be confirmed",
   "navTasks": "Tasks",
-  "tasksSubtitle": "Coordination and technical preparation tasks for approved events."
+  "tasksSubtitle": "Coordination and technical preparation tasks for approved events.",
+  "navCalendar": "Calendar"
 }
