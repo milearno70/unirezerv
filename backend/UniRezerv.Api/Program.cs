@@ -294,7 +294,9 @@ app.MapPatch("/api/reservations/{id:guid}", async (Guid id, UpdateBookingDto dto
     var old = new { booking.EventName, booking.Date, booking.StartTime, booking.EndTime, booking.AttendeeCount, booking.Purpose };
     booking.EventName = dto.EventName.Trim(); booking.Purpose = dto.Purpose.Trim(); booking.Date = dto.Date.Date; booking.StartTime = start; booking.EndTime = end;
     booking.AttendeeCount = dto.AttendeeCount; booking.NeedsSound = dto.NeedsSound; booking.NeedsMedia = dto.NeedsMedia; booking.Notes = dto.Notes?.Trim() ?? "";
-    await db.SaveChangesAsync(); await Audit(db, p, "booking.updated", "Booking", id.ToString(), new { old, dto });
+    try { await db.SaveChangesAsync(); }
+    catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg && pg.SqlState == PostgresErrorCodes.ExclusionViolation) { return Results.Conflict(new { error = "approved_booking_conflict" }); }
+    await Audit(db, p, "booking.updated", "Booking", id.ToString(), new { old, dto });
     return Results.Ok(booking);
 }).RequireAuthorization();
 app.MapPost("/api/reservations/{id:guid}/cancel", async (Guid id, DecisionDto dto, AppDb db, ClaimsPrincipal p) =>
@@ -338,7 +340,9 @@ app.MapPost("/api/change-requests/{id:guid}/decision", async (Guid id, ChangeDec
         booking.Date = date; booking.StartTime = start; booking.EndTime = end;
     }
     request.Status = dto.Approve ? "Approved" : "Rejected"; request.DecisionNote = dto.Reason; request.DecidedAt = DateTime.UtcNow;
-    await db.SaveChangesAsync(); await Audit(db, p, "booking.change_request_" + request.Status.ToLowerInvariant(), "BookingChangeRequest", id.ToString(), dto);
+    try { await db.SaveChangesAsync(); }
+    catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg && pg.SqlState == PostgresErrorCodes.ExclusionViolation) { return Results.Conflict(new { error = "approved_booking_conflict" }); }
+    await Audit(db, p, "booking.change_request_" + request.Status.ToLowerInvariant(), "BookingChangeRequest", id.ToString(), dto);
     db.Notifications.Add(new Notification { UserId = request.RequestedById, Title = "Dəyişiklik müraciəti", Message = "Müraciətiniz: " + request.Status, CreatedAt = DateTime.UtcNow }); await db.SaveChangesAsync();
     return Results.Ok(request);
 }).RequireAuthorization("Approver");
