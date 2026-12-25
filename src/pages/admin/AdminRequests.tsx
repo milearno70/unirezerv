@@ -7,20 +7,15 @@ import AsyncState from '../../components/AsyncState'
 import StatusBadge from '../../components/StatusBadge'
 import { approveReservation, listReservations, rejectReservation } from '../../api/reservations'
 import { invalidateReservationData, queryKeys } from '../../api/queryKeys'
-import { requestApi } from '../../api/client'
+import { isMockApi, requestApi } from '../../api/client'
 import { useModalFocusTrap } from '../../hooks/useModalFocusTrap'
-import type { Priority, Reservation } from '../../types/reservation'
+import type { Reservation } from '../../types/reservation'
 import { findConflicts } from '../../utils/conflicts'
 
 type ChangeRequestRow = {id:string;bookingId:string;requester:string;reason:string;status:string;originalEventName:string;originalDate:string;originalStart:string;originalEnd:string;proposedDate:string|null;proposedStart:string|null;proposedEnd:string|null;hall:string;eventDate:string;createdAt:string;decisionNote:string|null}
 
-const PRIORITY_ORDER: Record<Priority, number> = {
-  P1: 1,
-  P2: 2,
-  P3: 3,
-  P4: 4,
-  P5: 5,
-}
+type PriorityItem = { code:string; label:string; rank:number }
+const defaultPriorities:PriorityItem[]=[{code:'P1',label:'P1',rank:1},{code:'P2',label:'P2',rank:2},{code:'P3',label:'P3',rank:3},{code:'P4',label:'P4',rank:4},{code:'P5',label:'P5',rank:5}]
 
 function AdminRequestsView({
   initialStatus,
@@ -33,6 +28,7 @@ function AdminRequestsView({
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const requestsQuery = useQuery({ queryKey: queryKeys.reservations, queryFn: listReservations })
+  const prioritiesQuery = useQuery({queryKey:['admin-priorities'],queryFn:()=>isMockApi?Promise.resolve(defaultPriorities):requestApi<PriorityItem[]>('/api/priorities')})
   const changeRequestsQuery = useQuery({queryKey:['change-requests'],queryFn:()=>requestApi<ChangeRequestRow[]>('/api/change-requests')})
   const changeDecisionMutation = useMutation({mutationFn:({id,approve}:{id:string;approve:boolean})=>requestApi('/api/change-requests/'+id+'/decision',{method:'POST',body:JSON.stringify({approve,reason:approve?'Təsdiq edildi':'Rədd edildi'})}),onSuccess:async()=>{await queryClient.invalidateQueries({queryKey:['change-requests']});await invalidateReservationData(queryClient)}})
   const [search, setSearch] = useState('')
@@ -46,6 +42,8 @@ function AdminRequestsView({
   const detailsDialogRef = useRef<HTMLDivElement>(null)
   const conflictDialogRef = useRef<HTMLDivElement>(null)
   const requestList = requestsQuery.data ?? []
+  const priorityOptions = prioritiesQuery.data ?? defaultPriorities
+  const priorityRank = new Map(priorityOptions.map(item=>[item.code,item.rank]))
   const selectedRequest = requestList.find((request) => request.id === selectedRequestId) ?? null
   const conflictRequest = requestList.find((request) => request.id === conflictRequestId) ?? null
   const roomOptions = Array.from(new Set(requestList.map((request) => request.room))).sort((a, b) =>
@@ -66,7 +64,7 @@ function AdminRequestsView({
     })
     .sort(
       (a, b) =>
-        PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] ||
+        (priorityRank.get(a.priority) ?? 999) - (priorityRank.get(b.priority) ?? 999) ||
         a.date.localeCompare(b.date) ||
         a.time.localeCompare(b.time),
     )
@@ -129,9 +127,7 @@ function AdminRequestsView({
           <h1 className="font-headline text-headline-md text-navy dark:text-on-navy">{t('mgmtHeading')}</h1>
           <p className="font-body text-body-md text-secondary-text dark:text-navy-muted mt-xs">{t('mgmtSubtitle')}</p>
         </div>
-        <span className="font-mono text-mono-sm text-secondary-text dark:text-navy-muted bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark px-sm py-xs rounded-sm self-start">
-          {t('sampleData')}
-        </span>
+        {isMockApi && <span className="font-mono text-mono-sm text-secondary-text dark:text-navy-muted bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark px-sm py-xs rounded-sm self-start">{t('sampleData')}</span>}
       </div>
 
       <aside className="p-md rounded bg-blue-tint dark:bg-primary/20 border border-border-subtle dark:border-border-dark font-body text-body-sm text-navy dark:text-on-navy">
@@ -162,11 +158,7 @@ function AdminRequestsView({
             className="h-12 w-full px-md rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy text-body-sm text-navy dark:text-on-navy focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <option value="">{t('allPriorities')}</option>
-            {(['P1', 'P2', 'P3', 'P4', 'P5'] as const).map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
+            {priorityOptions.map((item) => <option key={item.code} value={item.code}>{item.code} · {item.label}</option>)}
           </select>
         </label>
         <label className="flex flex-col gap-xs">
