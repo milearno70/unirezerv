@@ -11,8 +11,9 @@ using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("UniRezerv")
-    ?? Environment.GetEnvironmentVariable("UNIREZERV_DB")
-    ?? "Host=localhost;Port=5432;Database=unirezerv;Username=postgres;Password=postgres";
+    ?? Environment.GetEnvironmentVariable("UNIREZERV_DB");
+if (string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException("Configure ConnectionStrings:UniRezerv or UNIREZERV_DB; no insecure default database credentials are provided.");
 var jwtSecret = builder.Configuration["Jwt:Secret"] ?? Environment.GetEnvironmentVariable("JWT_SECRET");
 if (string.IsNullOrWhiteSpace(jwtSecret) || Encoding.UTF8.GetByteCount(jwtSecret) < 32)
     throw new InvalidOperationException("JWT_SECRET must be configured and contain at least 32 UTF-8 bytes.");
@@ -153,7 +154,19 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
-app.MapGet("/health", () => Results.Ok(new { status = "Healthy", service = "UniRezerv API" }));
+app.MapGet("/health", async (AppDb db) =>
+{
+    try
+    {
+        if (!await db.Database.CanConnectAsync())
+            return Results.Problem("Database connection is unavailable.", statusCode: StatusCodes.Status503ServiceUnavailable);
+        return Results.Ok(new { status = "Healthy", service = "UniRezerv API", database = "Connected" });
+    }
+    catch
+    {
+        return Results.Problem("Database health check failed.", statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
 
 app.MapPost("/api/auth/login", async (LoginDto dto, AppDb db, IPasswordHasher<AppUser> hasher) =>
 {
