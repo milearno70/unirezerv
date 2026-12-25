@@ -6,7 +6,7 @@ export interface NotificationItem {
   room: string
   applicant: string
   date: string
-  status?: ReservationStatus
+  status: ReservationStatus
   at?: string
   kind: 'status' | 'pending' | 'system'
   title?: string
