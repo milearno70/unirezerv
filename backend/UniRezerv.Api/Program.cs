@@ -171,12 +171,12 @@ app.MapPost("/api/auth/login", async (LoginDto dto, AppDb db, IPasswordHasher<Ap
     }.Concat(rolePermissions.Select(permission => new Claim("permission", permission))).ToArray();
     var creds = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)), SecurityAlgorithms.HmacSha256);
     var token = new JwtSecurityToken(builder.Configuration["Jwt:Issuer"] ?? "unirezerv", builder.Configuration["Jwt:Audience"] ?? "unirezerv-client", claims, expires: DateTime.UtcNow.AddHours(8), signingCredentials: creds);
-    return Results.Ok(new { accessToken = new JwtSecurityTokenHandler().WriteToken(token), expiresAt = token.ValidTo, user = new { user.Id, user.FullName, user.Email, user.Role, user.Priority, department = user.OrgUnit?.Name } });
+    return Results.Ok(new { accessToken = new JwtSecurityTokenHandler().WriteToken(token), expiresAt = token.ValidTo, user = new { user.Id, user.FullName, user.Email, user.Role, user.Priority, department = user.OrgUnit?.Name, permissions = rolePermissions } });
 }).RequireRateLimiting("login");
 
 app.MapGet("/api/auth/session", (ClaimsPrincipal p) => Results.Ok(new
 {
-    user = new { id = p.FindFirstValue(JwtRegisteredClaimNames.Sub), name = p.Identity?.Name, email = p.FindFirstValue(ClaimTypes.Email), role = p.FindFirstValue(ClaimTypes.Role), priority = p.FindFirstValue("priority"), department = p.FindFirstValue("department") }
+    user = new { id = p.FindFirstValue(JwtRegisteredClaimNames.Sub), name = p.Identity?.Name, email = p.FindFirstValue(ClaimTypes.Email), role = p.FindFirstValue(ClaimTypes.Role), priority = p.FindFirstValue("priority"), department = p.FindFirstValue("department"), permissions = p.FindAll("permission").Select(x => x.Value).ToArray() }
 })).RequireAuthorization();
 
 app.MapGet("/api/org-units", async (AppDb db) => Results.Ok(await db.OrgUnits.Where(x => x.IsActive).OrderBy(x => x.Name).ToListAsync())).RequireAuthorization();
