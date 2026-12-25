@@ -88,7 +88,7 @@ jobs:
           sh scripts/backup-db.sh
           backup_file="$(find backups -name '*.dump' -print -quit)"
           test -n "$backup_file"
-          printf 'RESTORE\\n' | sh scripts/restore-db.sh "$backup_file"
+          printf 'RESTORE\n' | sh scripts/restore-db.sh "$backup_file"
           curl -fsS http://127.0.0.1:8080/health
       - name: Print service logs on failure
         if: failure()
