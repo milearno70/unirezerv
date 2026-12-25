@@ -315,10 +315,10 @@ app.MapPatch("/api/reservations/{id:guid}", async (Guid id, UpdateBookingDto dto
     var startsAt = dto.Date.Date.Add(start.ToTimeSpan());
     if ((startsAt - DateTime.UtcNow).TotalHours < 24) return Results.BadRequest(new { error = "change_request_required" });
     if (booking.Hall?.Capacity is int cap && dto.AttendeeCount > cap) return Results.BadRequest(new { error = "capacity_exceeded", capacity = cap });
-    var conflict = await db.Bookings.AnyAsync(x => x.Id != id && x.HallId == booking.HallId && x.Date == dto.Date.Date && x.Status == BookingStatus.Approved && x.StartTime < end && x.EndTime > start);
+    var conflict = await db.Bookings.AnyAsync(x => x.Id != id && x.HallId == booking.HallId && x.Date == DateTime.SpecifyKind(dto.Date.Date, DateTimeKind.Utc) && x.Status == BookingStatus.Approved && x.StartTime < end && x.EndTime > start);
     if (conflict) return Results.Conflict(new { error = "approved_booking_conflict" });
     var old = new { booking.EventName, booking.Date, booking.StartTime, booking.EndTime, booking.AttendeeCount, booking.Purpose };
-    booking.EventName = dto.EventName.Trim(); booking.Purpose = dto.Purpose.Trim(); booking.Date = dto.Date.Date; booking.StartTime = start; booking.EndTime = end;
+    booking.EventName = dto.EventName.Trim(); booking.Purpose = dto.Purpose.Trim(); booking.Date = DateTime.SpecifyKind(dto.Date.Date, DateTimeKind.Utc); booking.StartTime = start; booking.EndTime = end;
     booking.AttendeeCount = dto.AttendeeCount; booking.NeedsSound = dto.NeedsSound; booking.NeedsMedia = dto.NeedsMedia; booking.Notes = dto.Notes?.Trim() ?? "";
     try { await db.SaveChangesAsync(); }
     catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg && pg.SqlState == PostgresErrorCodes.ExclusionViolation) { return Results.Conflict(new { error = "approved_booking_conflict" }); }
