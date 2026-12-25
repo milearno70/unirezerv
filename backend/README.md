@@ -17,16 +17,16 @@ Swagger is available at `/swagger`; health check at `/health`.
 - JWT login/session validation.
 - Eight ordered halls seeded from the requirements PDF; unknown capacity/building/floor/equipment values remain unset rather than invented.
 - Initial BMU organization units, including four faculties, rectorates, finance/facilities units, TEC, TGT and THIK.
-- Authenticated room and booking reads; admin room create/update.
+- Authenticated room, booking and organization-unit reads; admin room create/update and initial user creation.
 - Booking submission with hall access, date/time and capacity validation.
 - Approved-booking overlap protection; pending requests remain available for priority-based human review.
 - Separate approval authorization and P1-P5 priority comparison. A high-priority request never silently cancels an approved booking.
-- Decision reasons, user notifications, change-request records for requests inside the 24-hour window, and audit entries.
-- Overview reporting.
+- Decision reasons, user notifications, change-request submission and decision endpoints for requests inside the 24-hour window, direct reservation edits outside that window, cancellation, and audit entries.
+- Approved/pending calendar feed and overview reporting.
 
 ## Important remaining integration work
 
-The current React application still defaults to its localStorage demo adapter and its existing six-role UI model. Configure `VITE_API_BASE_URL` only after the client is updated to store the JWT securely and map the API DTOs. The API does not yet expose every operational workflow in the PDF: change-request decisions, direct edits at least 24 hours before an event, cancellation approval, full organization/user/permission administration, coordinator and technical task assignment/completion, daily supervisor reports, calendar aggregation, and email delivery. These must be completed before production use.
+The current React application still defaults to its localStorage demo adapter and its existing six-role UI model. Configure `VITE_API_BASE_URL` only after the client is updated to store the JWT securely and map the API DTOs. The API is not yet a complete production implementation. Full role/permission editing, organization-unit create/update UI, frontend JWT handling and API integration, per-hall availability UI, task assignment and completion queues, coordinator/sound/media/room-supervisor workflows, detailed reporting and exports, and email delivery remain. Urgent change requests currently have basic decision handling; policy-specific approver routing still needs to be configured against BMU's confirmed authority matrix.
 
 The PDF explicitly says the official BMU department hierarchy and approval authority must be confirmed. The seeded units are an editable initial proposal, not an assertion of the university's final official structure.
 
