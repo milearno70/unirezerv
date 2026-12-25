@@ -76,13 +76,13 @@ using (var scope = app.Services.CreateScope())
         ALTER TABLE "ChangeRequests" ADD COLUMN IF NOT EXISTS "OriginalStart" time without time zone NOT NULL DEFAULT time '00:00';
         ALTER TABLE "ChangeRequests" ADD COLUMN IF NOT EXISTS "OriginalEnd" time without time zone NOT NULL DEFAULT time '00:00';
         CREATE EXTENSION IF NOT EXISTS btree_gist;
-        DO $ BEGIN
+        DO $constraint$ BEGIN
           IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'EX_Bookings_Hall_Date_Time_Approved') THEN
             ALTER TABLE "Bookings" ADD CONSTRAINT "EX_Bookings_Hall_Date_Time_Approved"
             EXCLUDE USING gist ("HallId" WITH =, tsrange((("Date" AT TIME ZONE 'UTC')::date + "StartTime"), (("Date" AT TIME ZONE 'UTC')::date + "EndTime"), '[)') WITH &&)
             WHERE ("Status" = 'Approved');
           END IF;
-        END $;
+        END $constraint$;
         """);
     if (!await db.PriorityDefinitions.AnyAsync())
     {
