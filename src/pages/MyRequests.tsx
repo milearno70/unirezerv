@@ -7,7 +7,7 @@ import AsyncState from '../components/AsyncState'
 import RequestDetailsModal from '../components/RequestDetailsModal'
 import StatusBadge from '../components/StatusBadge'
 import { cancelReservation, listReservations } from '../api/reservations'
-import { isMockApi } from '../api/client'
+import { isMockApi, requestApi } from '../api/client'
 import { invalidateReservationData, queryKeys } from '../api/queryKeys'
 import type { ReservationStatus } from '../types/reservation'
 
@@ -50,6 +50,10 @@ function RequestsView({
   })
   const [selectedFilter, setSelectedFilter] = useState<RequestFilter>(initialFilter)
   const [selectedRequestId, setSelectedRequestId] = useState(initialRequestId)
+  const [changeRequestId,setChangeRequestId] = useState<string|null>(null)
+  const [changeForm,setChangeForm] = useState({reason:'',proposedDate:'',proposedStart:'',proposedEnd:''})
+  const [changeSubmitted,setChangeSubmitted] = useState(false)
+  const changeRequestMutation = useMutation({mutationFn:()=>requestApi('/api/reservations/'+changeRequestId+'/change-requests',{method:'POST',body:JSON.stringify({reason:changeForm.reason,proposedDate:changeForm.proposedDate||null,proposedStart:changeForm.proposedStart||null,proposedEnd:changeForm.proposedEnd||null})}),onSuccess:()=>{setChangeRequestId(null);setChangeForm({reason:'',proposedDate:'',proposedStart:'',proposedEnd:''});setChangeSubmitted(true)}})
   const requests = (requestsQuery.data ?? []).filter((request) => request.applicant === user?.name)
   const filteredRequests = requests.filter((request) => {
     if (selectedFilter === 'all') return true
@@ -159,13 +163,10 @@ function RequestsView({
                           {t('cancelAction')}
                         </button>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => setSelectedRequestId(request.id)}
-                          className="font-label text-label-lg text-primary dark:text-accent-cyan hover:underline min-h-[44px] px-sm whitespace-nowrap"
-                        >
-                          {t(request.status === 'Rejected' ? 'viewReason' : 'viewAction')}
-                        </button>
+                        <div className="inline-flex flex-wrap justify-end gap-xs">
+                          <button type="button" onClick={() => setSelectedRequestId(request.id)} className="font-label text-label-lg text-primary dark:text-accent-cyan hover:underline min-h-[44px] px-sm whitespace-nowrap">{t(request.status === 'Rejected' ? 'viewReason' : 'viewAction')}</button>
+                          {!isMockApi && request.status === 'Approved' && (() => { const start=request.time.split(' – ')[0]??'00:00'; const hours=(new Date(`${request.date}T${start}:00`).getTime()-Date.now())/3600000; return hours>=0&&hours<24 })() && <button type="button" onClick={()=>{setChangeRequestId(request.id);setChangeSubmitted(false)}} className="font-label text-label-sm text-secondary-text hover:text-primary min-h-[44px] px-sm whitespace-nowrap">Dəyişiklik istə</button>}
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -186,7 +187,17 @@ function RequestsView({
           {t('apiOperationError')}
         </p>
       )}
+      {changeSubmitted&&<p role="status" className="rounded border border-primary/30 bg-blue-tint dark:bg-primary/15 p-md text-sm text-navy dark:text-on-navy">Dəyişiklik müraciəti göndərildi. Səlahiyyətli şəxs qərar verdikdə bildiriş alacaqsınız.</p>}
       <RequestDetailsModal request={selectedRequest} onClose={closeDetails} />
+      {changeRequestId&&<div className="fixed inset-0 z-50 bg-navy/60 flex items-center justify-center p-lg"><form onSubmit={e=>{e.preventDefault();changeRequestMutation.mutate()}} className="w-full max-w-lg rounded bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark p-lg flex flex-col gap-md">
+        <div className="flex items-center justify-between"><h2 className="font-title text-title-lg text-navy dark:text-on-navy">Təcili dəyişiklik müraciəti</h2><button type="button" onClick={()=>setChangeRequestId(null)} className="min-h-10 px-sm">Bağla</button></div>
+        <p className="text-sm text-secondary-text">Tədbirin başlanmasına 24 saatdan az qaldığı üçün dəyişiklik səlahiyyətli şəxs tərəfindən təsdiqlənməlidir.</p>
+        <label className="flex flex-col gap-xs"><span className="text-sm">Səbəb (məcburi)</span><textarea required minLength={5} value={changeForm.reason} onChange={e=>setChangeForm({...changeForm,reason:e.target.value})} rows={3} className="rounded border bg-surface-light dark:bg-navy p-md"/></label>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-sm"><label className="flex flex-col gap-xs text-sm">Yeni tarix<input type="date" value={changeForm.proposedDate} onChange={e=>setChangeForm({...changeForm,proposedDate:e.target.value})} className="h-10 rounded border bg-surface-light dark:bg-navy px-sm"/></label><label className="flex flex-col gap-xs text-sm">Başlama<input type="time" value={changeForm.proposedStart} onChange={e=>setChangeForm({...changeForm,proposedStart:e.target.value})} className="h-10 rounded border bg-surface-light dark:bg-navy px-sm"/></label><label className="flex flex-col gap-xs text-sm">Bitmə<input type="time" value={changeForm.proposedEnd} onChange={e=>setChangeForm({...changeForm,proposedEnd:e.target.value})} className="h-10 rounded border bg-surface-light dark:bg-navy px-sm"/></label></div>
+        {changeRequestMutation.isError&&<p role="alert" className="text-sm text-primary">Müraciət göndərilmədi. 24 saat qaydasını və səbəbi yoxlayın.</p>}
+        <button type="submit" disabled={changeRequestMutation.isPending||!changeForm.reason.trim()} className="min-h-11 rounded bg-primary text-on-primary px-lg disabled:opacity-40">Müraciəti göndər</button>
+      </form></div>}
+
     </>
   )
 }
