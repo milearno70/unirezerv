@@ -28,3 +28,39 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet restore backend/UniRezerv.Api/UniRezerv.Api.csproj
       - run: dotnet build backend/UniRezerv.Api/UniRezerv.Api.csproj --no-restore --configuration Release
+
+  integration:
+    runs-on: ubuntu-latest
+    needs: [frontend, backend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Configure isolated CI environment
+        run: |
+          DB_PASSWORD="$(openssl rand -hex 24)"
+          JWT_SECRET="$(openssl rand -hex 32)"
+          ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          cat > .env <<EOF
+          POSTGRES_DB=unirezerv
+          POSTGRES_USER=unirezerv
+          POSTGRES_PASSWORD=$DB_PASSWORD
+          UNIREZERV_DB=Host=db;Port=5432;Database=unirezerv;Username=unirezerv;Password=$DB_PASSWORD
+          JWT_SECRET=$JWT_SECRET
+          BOOTSTRAP_ADMIN_EMAIL=admin@unirezerv.local
+          BOOTSTRAP_ADMIN_PASSWORD=$ADMIN_PASSWORD
+          BOOTSTRAP_ADMIN_NAME=CI Administrator
+          CORS_ORIGINS=http://localhost:5173
+          EOF
+          echo "BOOTSTRAP_ADMIN_PASSWORD=$ADMIN_PASSWORD" >> "$GITHUB_ENV"
+      - name: Start PostgreSQL and API
+        run: docker compose up -d --build
+      - name: Run PostgreSQL-backed API smoke test
+        run: node scripts/api-smoke-test.mjs
+      - name: Print service logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Stop services
+        if: always()
+        run: docker compose down -v
