@@ -24,7 +24,8 @@ function toApiUser(user: { fullName: string; email: string; role: string; priori
 }
 function toDemoUser(user: (typeof demoUsers)[number]): AuthUser {
   const { password: _password, ...publicUser } = user
-  return { ...publicUser, priority: rolePriority[user.role], permissions: user.role === 'superadmin' ? ['*'] : user.role === 'rector' || user.role === 'vice_rector' ? ['calendar.read.all','reports.read','reservations.approve'] : ['calendar.read.unit'] }
+  const permissions = user.role === 'superadmin' ? ['*'] : user.role === 'rector' || user.role === 'vice_rector' ? ['calendar.read.all','reports.read','reservations.approve'] : user.role === 'dean' ? ['calendar.read.unit','reports.read.unit','reservations.approve'] : ['calendar.read.unit']
+  return { ...publicUser, priority: rolePriority[user.role], permissions }
 }
 export async function login(email: string, password: string): Promise<AuthUser> {
   if (!isMockApi) {
