@@ -245,7 +245,11 @@ app.MapGet("/api/reservations", async (AppDb db, ClaimsPrincipal p) =>
     var role = p.FindFirstValue(ClaimTypes.Role);
     var query = db.Bookings.Include(x => x.Hall).Include(x => x.OrgUnit).Include(x => x.CreatedBy).AsQueryable();
     if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "calendar.read.all"))
-        query = query.Where(x => x.CreatedById.ToString() == (p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub)) || x.OrgUnitId.ToString() == p.FindFirstValue("orgUnitId"));
+    {
+        var actor = p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        var visibleUnits = await GetVisibleOrgUnitIds(db, p);
+        query = query.Where(x => x.CreatedById.ToString() == actor || (x.OrgUnitId.HasValue && visibleUnits.Contains(x.OrgUnitId.Value)));
+    }
     return Results.Ok(await query.OrderByDescending(x => x.CreatedAt).Select(x => new { id = x.Id.ToString(), applicant = x.CreatedBy!.FullName, department = x.OrgUnit == null ? "" : x.OrgUnit.Name, room = x.Hall!.Name, location = (x.Hall.Building ?? "") + (x.Hall.Floor == null ? "" : " · " + x.Hall.Floor), date = x.Date.ToString("yyyy-MM-dd"), time = x.StartTime.ToString("HH:mm") + " – " + x.EndTime.ToString("HH:mm"), priority = x.Priority, status = x.Status.ToString(), purpose = x.Purpose, notes = x.Notes, eventName = x.EventName, attendeeCount = x.AttendeeCount, needsSound = x.NeedsSound, needsMedia = x.NeedsMedia, hallId = x.HallId }).ToListAsync());
 }).RequireAuthorization();
 
@@ -375,9 +379,10 @@ app.MapGet("/api/change-requests", async (AppDb db, ClaimsPrincipal p) =>
     var query = db.ChangeRequests.Include(x => x.Booking).ThenInclude(x => x!.Hall).Include(x => x.RequestedBy).AsQueryable();
     if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "calendar.read.all"))
     {
-        var actor = (p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub));
-        var unit = p.FindFirstValue("orgUnitId");
-        query = query.Where(x => x.Booking!.CreatedById.ToString() == actor || (unit != null && x.Booking.OrgUnitId.ToString() == unit));
+        var actor = p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        var visibleUnits = await GetVisibleOrgUnitIds(db, p);
+        query = query.Where(x => x.Booking!.CreatedById.ToString() == actor ||
+            (x.Booking.OrgUnitId.HasValue && visibleUnits.Contains(x.Booking.OrgUnitId.Value)));
     }
     return Results.Ok(await query.OrderByDescending(x => x.CreatedAt)
         .Select(x => new { id = x.Id.ToString(), bookingId = x.BookingId.ToString(), requester = x.RequestedBy!.FullName, reason = x.Reason, status = x.Status, originalEventName = x.OriginalEventName, originalDate = x.OriginalDate.ToString("yyyy-MM-dd"), originalStart = x.OriginalStart.ToString("HH:mm"), originalEnd = x.OriginalEnd.ToString("HH:mm"), proposedDate = x.ProposedDate.HasValue ? x.ProposedDate.Value.ToString("yyyy-MM-dd") : null, proposedStart = x.ProposedStart.HasValue ? x.ProposedStart.Value.ToString("HH:mm") : null, proposedEnd = x.ProposedEnd.HasValue ? x.ProposedEnd.Value.ToString("HH:mm") : null, hall = x.Booking!.Hall!.Name, eventDate = x.Booking.Date.ToString("yyyy-MM-dd"), createdAt = x.CreatedAt, decisionNote = x.DecisionNote })
@@ -414,8 +419,9 @@ app.MapGet("/api/reservation-log", async (AppDb db, ClaimsPrincipal p) =>
     var query = db.AuditEntries.Where(x => x.Entity == "Booking").AsQueryable();
     if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "calendar.read.all"))
     {
-        var unit = p.FindFirstValue("orgUnitId");
-        var visibleBookingIds = db.Bookings.Where(x => x.CreatedById.ToString() == actor || (unit != null && x.OrgUnitId.ToString() == unit)).Select(x => x.Id.ToString());
+        var visibleUnits = await GetVisibleOrgUnitIds(db, p);
+        var visibleBookingIds = db.Bookings.Where(x => x.CreatedById.ToString() == actor ||
+            (x.OrgUnitId.HasValue && visibleUnits.Contains(x.OrgUnitId.Value))).Select(x => x.Id.ToString());
         query = query.Where(x => x.ActorId.ToString() == actor || visibleBookingIds.Contains(x.EntityId));
     }
     return Results.Ok(await query.OrderByDescending(x => x.CreatedAt).Take(1000)
@@ -435,8 +441,8 @@ app.MapGet("/api/reports/overview", async (AppDb db, ClaimsPrincipal p) =>
     var query = db.Bookings.AsQueryable();
     if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "reports.read"))
     {
-        var unit = p.FindFirstValue("orgUnitId");
-        query = query.Where(x => unit != null && x.OrgUnitId.ToString() == unit);
+        var visibleUnits = await GetVisibleOrgUnitIds(db, p);
+        query = query.Where(x => x.OrgUnitId.HasValue && visibleUnits.Contains(x.OrgUnitId.Value));
     }
     return Results.Ok(new
     {
@@ -461,8 +467,8 @@ app.MapGet("/api/calendar", async (DateTime? from, DateTime? to, Guid? hallId, A
     if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "calendar.read.all"))
     {
         var userId = (p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub));
-        var unitId = p.FindFirstValue("orgUnitId");
-        query = query.Where(x => x.CreatedById.ToString() == userId || (unitId != null && x.OrgUnitId.ToString() == unitId));
+        var visibleUnits = await GetVisibleOrgUnitIds(db, p);
+        query = query.Where(x => x.CreatedById.ToString() == userId || (x.OrgUnitId.HasValue && visibleUnits.Contains(x.OrgUnitId.Value)));
     }
     return Results.Ok(await query.OrderBy(x => x.Date).ThenBy(x => x.StartTime).Select(x => new { id = x.Id.ToString(), x.HallId, hall = x.Hall!.Name, applicant = x.CreatedBy!.FullName, department = x.OrgUnit == null ? "" : x.OrgUnit.Name, x.EventName, x.Purpose, date = x.Date.ToString("yyyy-MM-dd"), startTime = x.StartTime.ToString("HH:mm"), endTime = x.EndTime.ToString("HH:mm"), x.AttendeeCount, status = x.Status.ToString(), x.Priority, x.NeedsSound, x.NeedsMedia }).ToListAsync());
 }).RequireAuthorization();
@@ -602,7 +608,12 @@ app.MapGet("/api/reports/daily-operations", async (DateTime? date, AppDb db, Cla
     var day = DateTime.SpecifyKind((date ?? DateTime.UtcNow).Date, DateTimeKind.Utc);
     var bookingsQuery = db.Bookings.Include(x => x.Hall).Where(x => x.Date == day && x.Status == BookingStatus.Approved).AsQueryable();
     var tasksQuery = db.WorkTasks.Include(x => x.Assignee).Where(x => x.Booking != null && x.Booking.Date == day).AsQueryable();
-    if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "reports.read")) { var unit = p.FindFirstValue("orgUnitId"); bookingsQuery = bookingsQuery.Where(x => unit != null && x.OrgUnitId.ToString() == unit); tasksQuery = tasksQuery.Where(x => unit != null && x.Booking!.OrgUnitId.ToString() == unit); }
+    if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "reports.read"))
+    {
+        var visibleUnits = await GetVisibleOrgUnitIds(db, p);
+        bookingsQuery = bookingsQuery.Where(x => x.OrgUnitId.HasValue && visibleUnits.Contains(x.OrgUnitId.Value));
+        tasksQuery = tasksQuery.Where(x => x.Booking!.OrgUnitId.HasValue && visibleUnits.Contains(x.Booking.OrgUnitId.Value));
+    }
     var bookings = await bookingsQuery.OrderBy(x => x.StartTime).ToListAsync();
     var tasks = await tasksQuery.OrderBy(x => x.DueAt).ToListAsync();
     return Results.Ok(new { date = day, bookings, tasks, incompleteTasks = tasks.Count(x => x.Status != "Completed") });
@@ -611,6 +622,16 @@ app.MapGet("/api/reports/daily-operations", async (DateTime? date, AppDb db, Cla
 app.Run();
 
 static DateTime BakuNow() => DateTime.UtcNow.AddHours(4);
+
+static async Task<List<Guid>> GetVisibleOrgUnitIds(AppDb db, ClaimsPrincipal p)
+{
+    if (!Guid.TryParse(p.FindFirstValue("orgUnitId"), out var unitId)) return [];
+    var unitName = await db.OrgUnits.Where(x => x.Id == unitId && x.IsActive)
+        .Select(x => x.Name).SingleOrDefaultAsync();
+    if (unitName == null) return [];
+    return await db.OrgUnits.Where(x => x.Id == unitId || (x.ParentName == unitName && x.IsActive))
+        .Select(x => x.Id).ToListAsync();
+}
 
 static async Task<bool> CanDecideBooking(AppDb db, ClaimsPrincipal p, Booking booking)
 {
