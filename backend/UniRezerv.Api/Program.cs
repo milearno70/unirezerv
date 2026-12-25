@@ -180,10 +180,10 @@ app.MapPut("/api/rooms/{id:guid}", async (Guid id, HallDto dto, AppDb db, Claims
 app.MapGet("/api/reservations", async (AppDb db, ClaimsPrincipal p) =>
 {
     var role = p.FindFirstValue(ClaimTypes.Role);
-    var query = db.Bookings.Include(x => x.Hall).Include(x => x.OrgUnit).AsQueryable();
+    var query = db.Bookings.Include(x => x.Hall).Include(x => x.OrgUnit).Include(x => x.CreatedBy).AsQueryable();
     if (role is not (Roles.Admin or Roles.Rector or Roles.ViceRector or Roles.GeneralSupervisor))
         query = query.Where(x => x.CreatedById.ToString() == p.FindFirstValue(JwtRegisteredClaimNames.Sub) || x.OrgUnitId.ToString() == p.FindFirstValue("orgUnitId"));
-    return Results.Ok(await query.OrderByDescending(x => x.CreatedAt).ToListAsync());
+    return Results.Ok(await query.OrderByDescending(x => x.CreatedAt).Select(x => new { id = x.Id.ToString(), applicant = x.CreatedBy!.FullName, department = x.OrgUnit == null ? "" : x.OrgUnit.Name, room = x.Hall!.Name, location = (x.Hall.Building ?? "") + (x.Hall.Floor == null ? "" : " · " + x.Hall.Floor), date = x.Date.ToString("yyyy-MM-dd"), time = x.StartTime.ToString("HH:mm") + " – " + x.EndTime.ToString("HH:mm"), priority = x.Priority, status = x.Status.ToString(), purpose = x.Purpose, notes = x.Notes, eventName = x.EventName, attendeeCount = x.AttendeeCount, needsSound = x.NeedsSound, needsMedia = x.NeedsMedia, hallId = x.HallId }).ToListAsync());
 }).RequireAuthorization();
 
 app.MapPost("/api/reservations", async (CreateBookingDto dto, AppDb db, ClaimsPrincipal p) =>
@@ -318,6 +318,19 @@ app.MapPost("/api/change-requests/{id:guid}/decision", async (Guid id, ChangeDec
     db.Notifications.Add(new Notification { UserId = request.RequestedById, Title = "Dəyişiklik müraciəti", Message = "Müraciətiniz: " + request.Status, CreatedAt = DateTime.UtcNow }); await db.SaveChangesAsync();
     return Results.Ok(request);
 }).RequireAuthorization("Approver");
+
+
+app.MapGet("/api/reservation-log", async (AppDb db, ClaimsPrincipal p) =>
+{
+    var role = p.FindFirstValue(ClaimTypes.Role);
+    var actor = p.FindFirstValue(JwtRegisteredClaimNames.Sub);
+    var query = db.AuditEntries.Where(x => x.Entity == "Booking").AsQueryable();
+    if (role is not (Roles.Admin or Roles.Rector or Roles.ViceRector or Roles.GeneralSupervisor))
+        query = query.Where(x => x.ActorId.ToString() == actor);
+    return Results.Ok(await query.OrderByDescending(x => x.CreatedAt).Take(1000)
+        .Select(x => new { reservationId = x.EntityId, action = x.Action.EndsWith("submitted") ? "Submitted" : x.Action.EndsWith("approved") ? "Approved" : x.Action.EndsWith("rejected") ? "Rejected" : x.Action.EndsWith("cancelled") ? "Cancelled" : "Updated", by = x.ActorName, at = x.CreatedAt })
+        .ToListAsync());
+}).RequireAuthorization();
 
 app.MapGet("/api/notifications", async (AppDb db, ClaimsPrincipal p) =>
 {
@@ -511,7 +524,7 @@ class AppUser : IdentityUser<Guid> { public string FullName { get; set; } = ""; 
 class OrgUnit { public Guid Id { get; set; } public string Name { get; set; } = ""; public string Type { get; set; } = ""; public string? ParentName { get; set; } public bool IsActive { get; set; } }
 class Hall { public Guid Id { get; set; } public string Name { get; set; } = ""; public int SortOrder { get; set; } public int? Capacity { get; set; } public string? Building { get; set; } public string? Floor { get; set; } public string[] Equipment { get; set; } = []; public string? UsageRules { get; set; } public string[] AllowedRoles { get; set; } = []; public string? AccessRule { get; set; } public bool IsActive { get; set; } public bool IsUnderMaintenance { get; set; } }
 enum BookingStatus { Pending, Approved, Rejected, Cancelled }
-class Booking { public Guid Id { get; set; } public Guid HallId { get; set; } public Hall? Hall { get; set; } public Guid? OrgUnitId { get; set; } public OrgUnit? OrgUnit { get; set; } public Guid CreatedById { get; set; } public Guid? DecidedById { get; set; } public string EventName { get; set; } = ""; public string Purpose { get; set; } = ""; public DateTime Date { get; set; } public TimeOnly StartTime { get; set; } public TimeOnly EndTime { get; set; } public int AttendeeCount { get; set; } public bool NeedsSound { get; set; } public bool NeedsMedia { get; set; } public string Notes { get; set; } = ""; public string Priority { get; set; } = "P5"; public BookingStatus Status { get; set; } public string? DecisionNote { get; set; } public DateTime CreatedAt { get; set; } = DateTime.UtcNow; public DateTime? DecidedAt { get; set; } }
+class Booking { public Guid Id { get; set; } public Guid HallId { get; set; } public Hall? Hall { get; set; } public Guid? OrgUnitId { get; set; } public OrgUnit? OrgUnit { get; set; } public Guid CreatedById { get; set; } public AppUser? CreatedBy { get; set; } public Guid? DecidedById { get; set; } public string EventName { get; set; } = ""; public string Purpose { get; set; } = ""; public DateTime Date { get; set; } public TimeOnly StartTime { get; set; } public TimeOnly EndTime { get; set; } public int AttendeeCount { get; set; } public bool NeedsSound { get; set; } public bool NeedsMedia { get; set; } public string Notes { get; set; } = ""; public string Priority { get; set; } = "P5"; public BookingStatus Status { get; set; } public string? DecisionNote { get; set; } public DateTime CreatedAt { get; set; } = DateTime.UtcNow; public DateTime? DecidedAt { get; set; } }
 class BookingChangeRequest { public Guid Id { get; set; } public Guid BookingId { get; set; } public Guid RequestedById { get; set; } public string Reason { get; set; } = ""; public DateTime? ProposedDate { get; set; } public TimeOnly? ProposedStart { get; set; } public TimeOnly? ProposedEnd { get; set; } public string Status { get; set; } = "Pending"; public string? DecisionNote { get; set; } public DateTime CreatedAt { get; set; } public DateTime? DecidedAt { get; set; } }
 class AuditEntry { public Guid Id { get; set; } public Guid? ActorId { get; set; } public string ActorName { get; set; } = ""; public string Action { get; set; } = ""; public string Entity { get; set; } = ""; public string EntityId { get; set; } = ""; public string? Details { get; set; } public DateTime CreatedAt { get; set; } }
 class Notification { public Guid Id { get; set; } public Guid UserId { get; set; } public string Title { get; set; } = ""; public string Message { get; set; } = ""; public DateTime CreatedAt { get; set; } public DateTime? ReadAt { get; set; } }
