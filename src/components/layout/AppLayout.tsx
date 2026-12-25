@@ -128,7 +128,7 @@ export default function AppLayout({ variant }: { variant: Variant }) {
   const isSuperadmin = user.role === 'superadmin'
   const notificationItems = isMockApi
     ? getNotificationItems(user, isAdmin, reservationsQuery.data ?? [], logsQuery.data ?? [])
-    : (serverNotificationsQuery.data ?? []).map(item => ({ id:item.id, room:'', applicant:'', date:'', kind:'system' as const, title:item.title, message:item.message, at:item.createdAt, readAt:item.readAt }))
+    : (serverNotificationsQuery.data ?? []).map(item => ({ id:item.id, room:'', applicant:'', date:'', kind:'system' as const, status:'Pending' as const, title:item.title, message:item.message, at:item.createdAt, readAt:item.readAt }))
   const unreadNotificationCount = countUnreadNotifications(notificationItems, notificationSeenAt)
   const notificationQueryError = reservationsQuery.error ?? logsQuery.error ?? serverNotificationsQuery.error
 
