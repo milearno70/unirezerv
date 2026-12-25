@@ -253,7 +253,7 @@ app.MapPost("/api/reservations", async (CreateBookingDto dto, AppDb db, ClaimsPr
 {
     if (!TimeOnly.TryParse(dto.StartTime, out var start) || !TimeOnly.TryParse(dto.EndTime, out var end) || end <= start)
         return Results.BadRequest(new { error = "invalid_time_range" });
-    if (dto.Date.Date < DateTime.UtcNow.Date) return Results.BadRequest(new { error = "past_date" });
+    if (dto.Date.Date < BakuNow().Date) return Results.BadRequest(new { error = "past_date" });
     var hall = await db.Halls.FindAsync(dto.HallId);
     if (hall is null || !hall.IsActive || hall.IsUnderMaintenance) return Results.BadRequest(new { error = "hall_unavailable" });
     var role = p.FindFirstValue(ClaimTypes.Role) ?? "";
@@ -288,13 +288,9 @@ app.MapPost("/api/reservations/{id:guid}/decision", async (Guid id, DecisionDto 
     var booking = await db.Bookings.Include(x => x.Hall).FirstOrDefaultAsync(x => x.Id == id);
     if (booking is null) return Results.NotFound();
     if (booking.Status != BookingStatus.Pending) return Results.Conflict(new { error = "booking_not_pending" });
+    if (!await CanDecideBooking(db, p, booking)) return Results.Forbid();
     if (dto.Decision == "approve")
     {
-        var role = p.FindFirstValue(ClaimTypes.Role);
-        var actorPriority = p.FindFirstValue("priority");
-        var actorRank = actorPriority == null ? null : await db.PriorityDefinitions.Where(x => x.Code == actorPriority).Select(x => (int?)x.Rank).SingleOrDefaultAsync();
-        var targetRank = await db.PriorityDefinitions.Where(x => x.Code == booking.Priority).Select(x => (int?)x.Rank).SingleOrDefaultAsync();
-        if (role != Roles.Admin && (!actorRank.HasValue || !targetRank.HasValue || actorRank.Value > targetRank.Value)) return Results.Forbid();
         var conflict = await db.Bookings.AnyAsync(x => x.Id != id && x.HallId == booking.HallId && x.Date == booking.Date && x.Status == BookingStatus.Approved && x.StartTime < booking.EndTime && x.EndTime > booking.StartTime);
         if (conflict) return Results.Conflict(new { error = "approved_booking_conflict" });
         booking.Status = BookingStatus.Approved;
@@ -313,11 +309,11 @@ app.MapPost("/api/reservations/{id:guid}/decision", async (Guid id, DecisionDto 
         var coordinator = await db.Users.Where(x => x.Role == Roles.Coordinator && x.IsActive).OrderBy(x => x.Id).FirstOrDefaultAsync();
         var supervisor = await db.Users.Where(x => x.Role == Roles.RoomSupervisor && x.IsActive).OrderBy(x => x.Id).FirstOrDefaultAsync();
         var general = await db.Users.Where(x => x.Role == Roles.GeneralSupervisor && x.IsActive).OrderBy(x => x.Id).FirstOrDefaultAsync();
-        if (coordinator != null) db.WorkTasks.Add(new WorkTask { BookingId = booking.Id, TaskType = "COORDINATION", AssigneeId = coordinator.Id, Title = "Tədbir hazırlığını koordinasiya et" });
-        if (supervisor != null) db.WorkTasks.Add(new WorkTask { BookingId = booking.Id, TaskType = "ROOM_PREP", AssigneeId = supervisor.Id, Title = "Zalı hazırla və tədbirdən sonra təhvil al" });
-        if (general != null) db.WorkTasks.Add(new WorkTask { BookingId = booking.Id, TaskType = "GENERAL_CHECK", AssigneeId = general.Id, Title = "Gündəlik hazırlığı və zal vəziyyətini yoxla" });
-        if (booking.NeedsSound) { var sound = await db.Users.Where(x => x.Role == Roles.Sound && x.IsActive).FirstOrDefaultAsync(); if (sound != null) db.WorkTasks.Add(new WorkTask { BookingId = booking.Id, TaskType = "SOUND", AssigneeId = sound.Id, Title = "Səs avadanlığını hazırla və sına" }); }
-        if (booking.NeedsMedia) { var media = await db.Users.Where(x => x.Role == Roles.Media && x.IsActive).FirstOrDefaultAsync(); if (media != null) db.WorkTasks.Add(new WorkTask { BookingId = booking.Id, TaskType = "MEDIA", AssigneeId = media.Id, Title = "Fotoqraf/media iştirakını təşkil et" }); }
+        db.WorkTasks.Add(new WorkTask { BookingId = booking.Id, TaskType = "COORDINATION", AssigneeId = coordinator?.Id, Title = "Tədbir hazırlığını koordinasiya et" });
+        db.WorkTasks.Add(new WorkTask { BookingId = booking.Id, TaskType = "ROOM_PREP", AssigneeId = supervisor?.Id, Title = "Zalı hazırla və tədbirdən sonra təhvil al" });
+        db.WorkTasks.Add(new WorkTask { BookingId = booking.Id, TaskType = "GENERAL_CHECK", AssigneeId = general?.Id, Title = "Gündəlik hazırlığı və zal vəziyyətini yoxla" });
+        if (booking.NeedsSound) { var sound = await db.Users.Where(x => x.Role == Roles.Sound && x.IsActive).FirstOrDefaultAsync(); db.WorkTasks.Add(new WorkTask { BookingId = booking.Id, TaskType = "SOUND", AssigneeId = sound?.Id, Title = "Səs avadanlığını hazırla və sına" }); }
+        if (booking.NeedsMedia) { var media = await db.Users.Where(x => x.Role == Roles.Media && x.IsActive).FirstOrDefaultAsync(); db.WorkTasks.Add(new WorkTask { BookingId = booking.Id, TaskType = "MEDIA", AssigneeId = media?.Id, Title = "Fotoqraf/media iştirakını təşkil et" }); }
     }
     if (booking.Status == BookingStatus.Approved)
     {
@@ -336,7 +332,7 @@ app.MapPatch("/api/reservations/{id:guid}", async (Guid id, UpdateBookingDto dto
     if (booking.CreatedById != actor && p.FindFirstValue(ClaimTypes.Role) != Roles.Admin) return Results.Forbid();
     if (!TimeOnly.TryParse(dto.StartTime, out var start) || !TimeOnly.TryParse(dto.EndTime, out var end) || end <= start) return Results.BadRequest(new { error = "invalid_time_range" });
     var startsAt = dto.Date.Date.Add(start.ToTimeSpan());
-    if ((startsAt - DateTime.UtcNow).TotalHours < 24) return Results.BadRequest(new { error = "change_request_required" });
+    if ((startsAt - BakuNow()).TotalHours < 24) return Results.BadRequest(new { error = "change_request_required" });
     if (booking.Hall?.Capacity is int cap && dto.AttendeeCount > cap) return Results.BadRequest(new { error = "capacity_exceeded", capacity = cap });
     var conflict = await db.Bookings.AnyAsync(x => x.Id != id && x.HallId == booking.HallId && x.Date == DateTime.SpecifyKind(dto.Date.Date, DateTimeKind.Utc) && x.Status == BookingStatus.Approved && x.StartTime < end && x.EndTime > start);
     if (conflict) return Results.Conflict(new { error = "approved_booking_conflict" });
@@ -365,7 +361,7 @@ app.MapPost("/api/reservations/{id:guid}/change-requests", async (Guid id, Chang
     if (booking is null) return Results.NotFound();
     var actor = Guid.Parse((p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub))!);
     if (booking.CreatedById != actor && p.FindFirstValue(ClaimTypes.Role) != Roles.Admin) return Results.Forbid();
-    var hours = (booking.Date.Date.Add(booking.StartTime.ToTimeSpan()) - DateTime.UtcNow).TotalHours;
+    var hours = (booking.Date.Date.Add(booking.StartTime.ToTimeSpan()) - BakuNow()).TotalHours;
     if (hours >= 24) return Results.BadRequest(new { error = "use_direct_update_within_24h_rule" });
     var request = new BookingChangeRequest { BookingId = id, RequestedById = actor, Reason = dto.Reason.Trim(), OriginalEventName = booking.EventName, OriginalDate = booking.Date, OriginalStart = booking.StartTime, OriginalEnd = booking.EndTime, ProposedDate = dto.ProposedDate.HasValue ? DateTime.SpecifyKind(dto.ProposedDate.Value.Date, DateTimeKind.Utc) : null, ProposedStart = dto.ProposedStart is null ? null : TimeOnly.Parse(dto.ProposedStart), ProposedEnd = dto.ProposedEnd is null ? null : TimeOnly.Parse(dto.ProposedEnd), Status = "Pending", CreatedAt = DateTime.UtcNow };
     db.ChangeRequests.Add(request);
@@ -393,6 +389,7 @@ app.MapPost("/api/change-requests/{id:guid}/decision", async (Guid id, ChangeDec
     var request = await db.ChangeRequests.FindAsync(id); if (request is null) return Results.NotFound();
     if (request.Status != "Pending") return Results.Conflict(new { error = "request_already_decided" });
     var booking = await db.Bookings.Include(x => x.Hall).FirstOrDefaultAsync(x => x.Id == request.BookingId); if (booking is null) return Results.NotFound();
+    if (!await CanDecideBooking(db, p, booking)) return Results.Forbid();
     if (dto.Approve)
     {
         var date = request.ProposedDate ?? booking.Date; var start = request.ProposedStart ?? booking.StartTime; var end = request.ProposedEnd ?? booking.EndTime;
@@ -612,6 +609,32 @@ app.MapGet("/api/reports/daily-operations", async (DateTime? date, AppDb db, Cla
 }).RequireAuthorization("ReportReader");
 
 app.Run();
+
+static DateTime BakuNow() => DateTime.UtcNow.AddHours(4);
+
+static async Task<bool> CanDecideBooking(AppDb db, ClaimsPrincipal p, Booking booking)
+{
+    if (p.HasClaim("permission", "*")) return true;
+    var actorPriority = p.FindFirstValue("priority");
+    var actorRank = actorPriority == null ? null : await db.PriorityDefinitions
+        .Where(x => x.Code == actorPriority).Select(x => (int?)x.Rank).SingleOrDefaultAsync();
+    var targetRank = await db.PriorityDefinitions
+        .Where(x => x.Code == booking.Priority).Select(x => (int?)x.Rank).SingleOrDefaultAsync();
+    if (!actorRank.HasValue || !targetRank.HasValue || actorRank.Value > targetRank.Value) return false;
+
+    var actorUnitValue = p.FindFirstValue("orgUnitId");
+    if (Guid.TryParse(actorUnitValue, out var actorUnitId))
+    {
+        if (!booking.OrgUnitId.HasValue) return false;
+        if (booking.OrgUnitId.Value == actorUnitId) return true;
+        var actorUnitName = await db.OrgUnits.Where(x => x.Id == actorUnitId)
+            .Select(x => x.Name).SingleOrDefaultAsync();
+        if (actorUnitName == null) return false;
+        return await db.OrgUnits.AnyAsync(x => x.Id == booking.OrgUnitId.Value &&
+            x.ParentName == actorUnitName && x.IsActive);
+    }
+    return true;
+}
 
 static async Task Audit(AppDb db, ClaimsPrincipal p, string action, string entity, string entityId, object? data)
 {
