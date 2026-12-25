@@ -29,7 +29,7 @@ function AdminRequestsView({
   const queryClient = useQueryClient()
   const requestsQuery = useQuery({ queryKey: queryKeys.reservations, queryFn: listReservations })
   const prioritiesQuery = useQuery({queryKey:['admin-priorities'],queryFn:()=>isMockApi?Promise.resolve(defaultPriorities):requestApi<PriorityItem[]>('/api/priorities')})
-  const changeRequestsQuery = useQuery({queryKey:['change-requests'],queryFn:()=>requestApi<ChangeRequestRow[]>('/api/change-requests')})
+  const changeRequestsQuery = useQuery({queryKey:['change-requests'],queryFn:()=>isMockApi?Promise.resolve([] as ChangeRequestRow[]):requestApi<ChangeRequestRow[]>('/api/change-requests')})
   const changeDecisionMutation = useMutation({mutationFn:({id,approve}:{id:string;approve:boolean})=>requestApi('/api/change-requests/'+id+'/decision',{method:'POST',body:JSON.stringify({approve,reason:approve?'Təsdiq edildi':'Rədd edildi'})}),onSuccess:async()=>{await queryClient.invalidateQueries({queryKey:['change-requests']});await invalidateReservationData(queryClient)}})
   const [search, setSearch] = useState('')
   const [priority, setPriority] = useState('')
