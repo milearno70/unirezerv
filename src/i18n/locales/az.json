@@ -316,5 +316,6 @@
   "hallEquipmentPending": "Avadanlıq məlumatı dəqiqləşdirilməlidir",
   "capacityPending": "Tutum dəqiqləşdirilməlidir",
   "navTasks": "Tapşırıqlar",
-  "tasksSubtitle": "Tədbirlərin koordinasiyası və texniki hazırlıq tapşırıqları."
+  "tasksSubtitle": "Tədbirlərin koordinasiyası və texniki hazırlıq tapşırıqları.",
+  "navCalendar": "Təqvim"
 }
