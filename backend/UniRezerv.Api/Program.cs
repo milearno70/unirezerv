@@ -32,8 +32,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 builder.Services.AddAuthorization(o =>
 {
     o.AddPolicy("Admin", p => p.RequireRole(Roles.Admin));
-    o.AddPolicy("Approver", p => p.RequireRole(Roles.Admin, Roles.Rector, Roles.ViceRector, Roles.Dean, Roles.DepartmentHead));
-    o.AddPolicy("Operations", p => p.RequireRole(Roles.Admin, Roles.Facilities, Roles.Sound, Roles.Media, Roles.RoomSupervisor, Roles.GeneralSupervisor, Roles.Coordinator));
+    o.AddPolicy("Approver", p => p.RequireAssertion(ctx => ctx.User.HasClaim("permission", "*") || ctx.User.HasClaim("permission", "reservations.approve")));
+    o.AddPolicy("Operations", p => p.RequireAssertion(ctx => ctx.User.HasClaim("permission", "*") || ctx.User.HasClaim("permission", "tasks.read.all") || ctx.User.HasClaim("permission", "tasks.manage")));
 });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -49,6 +49,11 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDb>();
     await db.Database.EnsureCreatedAsync();
+    if (!await db.PriorityDefinitions.AnyAsync())
+    {
+        db.PriorityDefinitions.AddRange(new[] { new PriorityDefinition { Code = "P1", Label = "Rektorluq", Rank = 1 }, new PriorityDefinition { Code = "P2", Label = "Prorektorluqlar", Rank = 2 }, new PriorityDefinition { Code = "P3", Label = "Fakültə dekanlıqları", Rank = 3 }, new PriorityDefinition { Code = "P4", Label = "Kafedralar, şöbələr və başqa bölmələr", Rank = 4 }, new PriorityDefinition { Code = "P5", Label = "Tələbə təşkilatları və klublar", Rank = 5 } });
+        await db.SaveChangesAsync();
+    }
     if (!await db.RoleDefinitions.AnyAsync())
     {
         var defaults = new[] {
@@ -145,7 +150,7 @@ app.MapPost("/api/users", async (CreateUserDto dto, AppDb db, IPasswordHasher<Ap
 {
     var email = dto.Email.Trim().ToLowerInvariant();
     if (string.IsNullOrWhiteSpace(dto.FullName) || string.IsNullOrWhiteSpace(dto.TemporaryPassword) || dto.TemporaryPassword.Length < 12) return Results.BadRequest(new { error = "invalid_user_input", message = "Temporary password must contain at least 12 characters." });
-    if (dto.Priority is not null && !PriorityOrder.Values.ContainsKey(dto.Priority)) return Results.BadRequest(new { error = "invalid_priority" });
+    if (dto.Priority is not null && !await db.PriorityDefinitions.AnyAsync(x => x.Code == dto.Priority)) return Results.BadRequest(new { error = "invalid_priority" });
     if (await db.Users.AnyAsync(x => x.Email == email)) return Results.Conflict(new { error = "email_exists" });
     if (dto.OrgUnitId.HasValue && !await db.OrgUnits.AnyAsync(x => x.Id == dto.OrgUnitId.Value && x.IsActive)) return Results.BadRequest(new { error = "invalid_org_unit" });
     var user = new AppUser { UserName = email, Email = email, NormalizedEmail = email.ToUpperInvariant(), NormalizedUserName = email.ToUpperInvariant(), FullName = dto.FullName.Trim(), Role = dto.Role, Priority = dto.Priority, OrgUnitId = dto.OrgUnitId, EmailConfirmed = true, IsActive = true };
@@ -203,7 +208,7 @@ app.MapPost("/api/reservations", async (CreateBookingDto dto, AppDb db, ClaimsPr
         x.Status == BookingStatus.Approved && x.StartTime < end && x.EndTime > start);
     if (overlap) return Results.Conflict(new { error = "approved_booking_conflict" });
     var priority = p.FindFirstValue("priority") ?? "P5";
-    if (!PriorityOrder.Values.ContainsKey(priority)) return Results.Forbid();
+    if (!await db.PriorityDefinitions.AnyAsync(x => x.Code == priority)) return Results.Forbid();
     var booking = new Booking
     {
         HallId = hall.Id, OrgUnitId = orgId, CreatedById = userId, EventName = dto.EventName.Trim(),
@@ -226,8 +231,9 @@ app.MapPost("/api/reservations/{id:guid}/decision", async (Guid id, DecisionDto 
     {
         var role = p.FindFirstValue(ClaimTypes.Role);
         var actorPriority = p.FindFirstValue("priority");
-        if (role != Roles.Admin && (actorPriority is null || !PriorityOrder.Values.ContainsKey(actorPriority) || PriorityOrder.Values[actorPriority] > PriorityOrder.Values[booking.Priority]))
-            return Results.Forbid();
+        var actorRank = actorPriority == null ? null : await db.PriorityDefinitions.Where(x => x.Code == actorPriority).Select(x => (int?)x.Rank).SingleOrDefaultAsync();
+        var targetRank = await db.PriorityDefinitions.Where(x => x.Code == booking.Priority).Select(x => (int?)x.Rank).SingleOrDefaultAsync();
+        if (role != Roles.Admin && (!actorRank.HasValue || !targetRank.HasValue || actorRank.Value > targetRank.Value)) return Results.Forbid();
         var conflict = await db.Bookings.AnyAsync(x => x.Id != id && x.HallId == booking.HallId && x.Date == booking.Date && x.Status == BookingStatus.Approved && x.StartTime < booking.EndTime && x.EndTime > booking.StartTime);
         if (conflict) return Results.Conflict(new { error = "approved_booking_conflict" });
         booking.Status = BookingStatus.Approved;
@@ -404,6 +410,23 @@ app.MapPatch("/api/tasks/{id:guid}", async (Guid id, TaskUpdateDto dto, AppDb db
     return Results.Ok(task);
 }).RequireAuthorization();
 
+
+app.MapGet("/api/priorities", async (AppDb db) => Results.Ok(await db.PriorityDefinitions.OrderBy(x => x.Rank).ToListAsync())).RequireAuthorization();
+app.MapPut("/api/admin/priorities", async (PriorityUpdateDto[] values, AppDb db, ClaimsPrincipal p) =>
+{
+    if (values.Length == 0 || values.Any(x => string.IsNullOrWhiteSpace(x.Code) || string.IsNullOrWhiteSpace(x.Label) || x.Rank < 1) || values.Select(x => x.Code).Distinct().Count() != values.Length || values.Select(x => x.Rank).Distinct().Count() != values.Length)
+        return Results.BadRequest(new { error = "invalid_priority_configuration" });
+    foreach (var value in values)
+    {
+        var code = value.Code.Trim().ToUpperInvariant();
+        var item = await db.PriorityDefinitions.FindAsync(code);
+        if (item == null) db.PriorityDefinitions.Add(new PriorityDefinition { Code = code, Label = value.Label.Trim(), Rank = value.Rank });
+        else { item.Label = value.Label.Trim(); item.Rank = value.Rank; }
+    }
+    await db.SaveChangesAsync(); await Audit(db, p, "priorities.updated", "PriorityDefinition", "all", values);
+    return Results.Ok(await db.PriorityDefinitions.OrderBy(x => x.Rank).ToListAsync());
+}).RequireAuthorization("Admin");
+
 app.MapGet("/api/admin/roles", async (AppDb db) => Results.Ok(await db.RoleDefinitions.OrderBy(x => x.Name).ToListAsync())).RequireAuthorization("Admin");
 app.MapPost("/api/admin/roles", async (RoleDefinitionDto dto, AppDb db, ClaimsPrincipal p) =>
 {
@@ -508,7 +531,7 @@ class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
     public DbSet<AppUser> Users => Set<AppUser>(); public DbSet<OrgUnit> OrgUnits => Set<OrgUnit>();
     public DbSet<Hall> Halls => Set<Hall>(); public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<BookingChangeRequest> ChangeRequests => Set<BookingChangeRequest>(); public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
-    public DbSet<Notification> Notifications => Set<Notification>(); public DbSet<WorkTask> WorkTasks => Set<WorkTask>(); public DbSet<RoleDefinition> RoleDefinitions => Set<RoleDefinition>();
+    public DbSet<Notification> Notifications => Set<Notification>(); public DbSet<WorkTask> WorkTasks => Set<WorkTask>(); public DbSet<RoleDefinition> RoleDefinitions => Set<RoleDefinition>(); public DbSet<PriorityDefinition> PriorityDefinitions => Set<PriorityDefinition>();
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<AppUser>().HasIndex(x => x.Email).IsUnique();
@@ -517,6 +540,7 @@ class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
         b.Entity<Hall>().Property(x => x.AllowedRoles).HasColumnType("text[]");
         b.Entity<Hall>().Property(x => x.Equipment).HasColumnType("text[]");
         b.Entity<RoleDefinition>().HasKey(x => x.Key);
+        b.Entity<PriorityDefinition>().HasKey(x => x.Code);
         b.Entity<RoleDefinition>().Property(x => x.Permissions).HasColumnType("text[]");
     }
 }
@@ -530,11 +554,13 @@ class AuditEntry { public Guid Id { get; set; } public Guid? ActorId { get; set;
 class Notification { public Guid Id { get; set; } public Guid UserId { get; set; } public string Title { get; set; } = ""; public string Message { get; set; } = ""; public DateTime CreatedAt { get; set; } public DateTime? ReadAt { get; set; } }
 class WorkTask { public Guid Id { get; set; } public Guid BookingId { get; set; } public Booking? Booking { get; set; } public string Title { get; set; } = ""; public string TaskType { get; set; } = ""; public Guid? AssigneeId { get; set; } public AppUser? Assignee { get; set; } public string Status { get; set; } = "Open"; public string? Notes { get; set; } public DateTime? DueAt { get; set; } public DateTime? CompletedAt { get; set; } public DateTime CreatedAt { get; set; } = DateTime.UtcNow; }
 class RoleDefinition { public string Key { get; set; } = ""; public string Name { get; set; } = ""; public string[] Permissions { get; set; } = []; }
+class PriorityDefinition { public string Code { get; set; } = ""; public string Label { get; set; } = ""; public int Rank { get; set; } }
 record TaskCreateDto(Guid BookingId, string Title, string TaskType, Guid? AssigneeId, DateTime? DueAt, string? Notes);
 record TaskUpdateDto(string Status, string? Notes);
 record RoleDefinitionDto(string Name, string[] Permissions);
 record OrgUnitDto(string Name, string Type, string? ParentName, bool IsActive = true);
 record AdminUserUpdateDto(string Role, string? Priority, Guid? OrgUnitId, bool IsActive);
+record PriorityUpdateDto(string Code, string Label, int Rank);
 record LoginDto(string Email, string Password);
 record HallDto(string Name, int SortOrder, int? Capacity, string? Building, string? Floor, string[] Equipment, string? UsageRules, string[] AllowedRoles, string? AccessRule);
 record CreateBookingDto(Guid HallId, string EventName, string Purpose, DateTime Date, string StartTime, string EndTime, int AttendeeCount, bool NeedsSound, bool NeedsMedia, string? Notes);
