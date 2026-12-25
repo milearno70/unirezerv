@@ -21,7 +21,7 @@ export default function AdminSettings() {
   const [newUnit,setNewUnit] = useState({name:'',type:'DEPARTMENT',parentName:''})
   const [unitDrafts,setUnitDrafts] = useState<Record<string,Partial<OrgUnit>>>({})
   const roomsQuery = useQuery({ queryKey: queryKeys.rooms, queryFn: listRooms })
-  const unitsQuery = useQuery({queryKey:['org-units'],queryFn:()=>requestApi<OrgUnit[]>('/api/org-units')})
+  const unitsQuery = useQuery({queryKey:['org-units'],queryFn:()=>requestApi<OrgUnit[]>('/api/admin/org-units')})
   const createUnit = useMutation({mutationFn:()=>requestApi<OrgUnit>('/api/admin/org-units',{method:'POST',body:JSON.stringify({...newUnit,parentName:newUnit.parentName||null,isActive:true})}),onSuccess:()=>{setNewUnit({name:'',type:'DEPARTMENT',parentName:''});void client.invalidateQueries({queryKey:['org-units']})}})
   const updateUnit = useMutation({mutationFn:(unit:OrgUnit)=>requestApi<OrgUnit>(`/api/admin/org-units/${unit.id}`,{method:'PUT',body:JSON.stringify(unit)}),onSuccess:()=>{setUnitDrafts({});void client.invalidateQueries({queryKey:['org-units']})}})
   if (roomsQuery.isPending || unitsQuery.isPending) return <AsyncState loading />
