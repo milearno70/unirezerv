@@ -66,7 +66,7 @@ using (var scope = app.Services.CreateScope())
             new RoleDefinition { Key = Roles.Department, Name = "Şöbə və kafedra", Permissions = ["calendar.read.unit"] },
             new RoleDefinition { Key = Roles.StudentOrg, Name = "Tələbə təşkilatı", Permissions = ["calendar.read.unit"] },
             new RoleDefinition { Key = Roles.Club, Name = "Klub", Permissions = ["calendar.read.unit"] },
-            new RoleDefinition { Key = Roles.Coordinator, Name = "Tədbir koordinatoru", Permissions = ["tasks.read.all","tasks.manage"] },
+            new RoleDefinition { Key = Roles.Coordinator, Name = "Tədbir koordinatoru", Permissions = ["calendar.read.all","tasks.read.all","tasks.manage"] },
             new RoleDefinition { Key = Roles.Sound, Name = "Səs sisteminə cavabdeh", Permissions = ["tasks.read.assigned","tasks.update.assigned"] },
             new RoleDefinition { Key = Roles.Media, Name = "Mediaya cavabdeh", Permissions = ["tasks.read.assigned","tasks.update.assigned"] },
             new RoleDefinition { Key = Roles.RoomSupervisor, Name = "Zal nəzarətçisi", Permissions = ["tasks.read.assigned","tasks.update.assigned"] },
@@ -219,6 +219,9 @@ app.MapPost("/api/reservations", async (CreateBookingDto dto, AppDb db, ClaimsPr
     };
     db.Bookings.Add(booking);
     await db.SaveChangesAsync();
+    var approvers = await db.Users.Where(u => u.IsActive && db.RoleDefinitions.Any(r => r.Key == u.Role && (r.Permissions.Contains("*") || r.Permissions.Contains("reservations.approve")))).ToListAsync();
+    foreach (var approver in approvers) db.Notifications.Add(new Notification { UserId = approver.Id, Title = "Yeni zal sifarişi", Message = booking.EventName + " — " + hall.Name + ", " + booking.Date.ToString("yyyy-MM-dd"), CreatedAt = DateTime.UtcNow });
+    await db.SaveChangesAsync();
     await Audit(db, p, "booking.submitted", "Booking", booking.Id.ToString(), new { booking.EventName, booking.Priority });
     return Results.Created($"/api/reservations/{booking.Id}", new { id = booking.Id.ToString(), applicant = p.Identity?.Name ?? "", department = (await db.OrgUnits.FindAsync(orgId))?.Name ?? "", room = hall.Name, location = (hall.Building ?? "") + (hall.Floor == null ? "" : " · " + hall.Floor), date = booking.Date.ToString("yyyy-MM-dd"), time = booking.StartTime.ToString("HH:mm") + " – " + booking.EndTime.ToString("HH:mm"), priority = booking.Priority, status = booking.Status.ToString(), purpose = booking.Purpose, notes = booking.Notes, eventName = booking.EventName, attendeeCount = booking.AttendeeCount, needsSound = booking.NeedsSound, needsMedia = booking.NeedsMedia, hallId = booking.HallId });
 }).RequireAuthorization();
@@ -245,7 +248,7 @@ app.MapPost("/api/reservations/{id:guid}/decision", async (Guid id, DecisionDto 
     booking.DecidedAt = DateTime.UtcNow;
     booking.DecidedById = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
     await db.SaveChangesAsync();
-    await Audit(db, p, $"booking.{dto.Decision}d", "Booking", id.ToString(), new { dto.Reason });
+    await Audit(db, p, dto.Decision == "approve" ? "booking.approved" : "booking.rejected", "Booking", id.ToString(), new { dto.Reason });
     db.Notifications.Add(new Notification { UserId = booking.CreatedById, Title = "Sifariş yeniləndi", Message = $"“{booking.EventName}” tədbiri: {booking.Status}.", CreatedAt = DateTime.UtcNow });
     if (booking.Status == BookingStatus.Approved)
     {
@@ -373,6 +376,12 @@ app.MapGet("/api/calendar", async (DateTime? from, DateTime? to, Guid? hallId, A
     }
     return Results.Ok(await query.OrderBy(x => x.Date).ThenBy(x => x.StartTime).Select(x => new { x.Id, x.HallId, hall = x.Hall!.Name, x.EventName, x.Purpose, x.Date, startTime = x.StartTime.ToString("HH:mm"), endTime = x.EndTime.ToString("HH:mm"), x.AttendeeCount, x.Status, x.Priority, x.NeedsSound, x.NeedsMedia }).ToListAsync());
 }).RequireAuthorization();
+
+
+app.MapGet("/api/operations/assignees", async (AppDb db) =>
+    Results.Ok(await db.Users.Where(x => x.IsActive && (x.Role == Roles.Coordinator || x.Role == Roles.Sound || x.Role == Roles.Media || x.Role == Roles.RoomSupervisor || x.Role == Roles.GeneralSupervisor || x.Role == Roles.Facilities))
+        .OrderBy(x => x.FullName).Select(x => new { x.Id, name = x.FullName, x.Role }).ToListAsync()))
+    .RequireAuthorization("Operations");
 
 app.MapGet("/api/tasks", async (AppDb db, ClaimsPrincipal p, bool? mine) =>
 {
