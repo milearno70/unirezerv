@@ -16,6 +16,11 @@ export interface Reservation {
   status: ReservationStatus
   purpose: string
   notes: string
+  eventName?: string
+  attendeeCount?: number
+  needsSound?: boolean
+  needsMedia?: boolean
+  hallId?: string
 }
 
 export interface ReservationActionLog {
