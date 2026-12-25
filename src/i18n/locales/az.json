@@ -314,5 +314,7 @@
   "adminServerDescription": "Sistem universitetin öz serverində işləmək və məlumatları daxildə idarə etmək üçün nəzərdə tutulub.",
   "hallDetailsPending": "Bina və mərtəbə dəqiqləşdirilməlidir",
   "hallEquipmentPending": "Avadanlıq məlumatı dəqiqləşdirilməlidir",
-  "capacityPending": "Tutum dəqiqləşdirilməlidir"
+  "capacityPending": "Tutum dəqiqləşdirilməlidir",
+  "navTasks": "Tapşırıqlar",
+  "tasksSubtitle": "Tədbirlərin koordinasiyası və texniki hazırlıq tapşırıqları."
 }
