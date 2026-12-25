@@ -2,52 +2,78 @@
 
 UniRezerv is a university hall-reservation and event-operations platform. The feature branch contains a React + TypeScript client connected to an ASP.NET Core 10 API backed by PostgreSQL.
 
-## Run locally
+## One-command presentation setup
 
-Requirements: Node.js 24+, .NET 10 SDK, Docker Desktop.
+Requirements: Docker Desktop with Docker Compose, and a modern browser.
 
 1. Copy `.env.example` to `.env`.
-2. Replace the database password, bootstrap administrator password and JWT secret with local-only values. Use a JWT secret of at least 32 UTF-8 bytes.
-3. Keep `VITE_API_BASE_URL=http://localhost:8080` in `.env`.
-4. Start PostgreSQL and the API:
+2. Change `POSTGRES_PASSWORD`, `JWT_SECRET` (at least 32 random bytes), and `BOOTSTRAP_ADMIN_PASSWORD`.
+3. Run the full stack:
    ```bash
    docker compose up --build -d
    ```
-5. Install and start the React client:
-   ```bash
-   npm ci
-   npm run dev
-   ```
-6. Open the Vite URL printed in the terminal. API health: `http://localhost:8080/health`; Swagger: `http://localhost:8080/swagger`.
+4. Open the application at [http://localhost:3000](http://localhost:3000).
+5. API health: [http://localhost:8080/health](http://localhost:8080/health). Swagger: [http://localhost:8080/swagger](http://localhost:8080/swagger).
 
-The bootstrap administrator is created from the `BOOTSTRAP_ADMIN_*` variables if that email does not already exist. Change the credentials after first sign-in. Never commit `.env`.
+The stack includes PostgreSQL, the ASP.NET Core API and an Nginx-served production frontend build. The bootstrap administrator is created once from `BOOTSTRAP_ADMIN_*` variables if that email does not already exist. Change the credentials after first sign-in. Never commit `.env`.
+
+To stop the stack without deleting database data: `docker compose down`. To reset the local database completely: `docker compose down -v` (destructive).
+
+## Database backup and restore
+
+Create a PostgreSQL custom-format backup:
+
+```bash
+sh scripts/backup-db.sh
+```
+
+Restore a backup (destructive; the script asks for explicit confirmation):
+
+```bash
+sh scripts/restore-db.sh backups/unirezerv-YYYYMMDDTHHMMSSZ.dump
+```
+
+Keep backups outside the project directory for real deployments. Test restore procedures before relying on a backup.
 
 ## Implemented in this branch
 
-- React client adapters for JWT login/session, reservations, halls, calendar, action history and persisted in-app notifications. The frontend falls back to localStorage demo data only when `VITE_API_BASE_URL` is empty.
-- PostgreSQL-backed reservations, hall configuration, users, organization units, role definitions, priority levels, change requests, operational tasks, notifications and audit records.
-- Admin pages for user activation/role/priority/unit assignment, dynamic role-permission editing, P1+ priority configuration, organization-unit hierarchy, hall access/maintenance/capacity/equipment configuration, audit history and reporting.
-- Daily, weekly and monthly calendar views, including hall filtering, backed by `GET /api/calendar`.
-- Reservation creation with event title, purpose, attendee count, sound/media requirements, access checks, capacity checks when a capacity is configured, and date/time validation.
-- Human approval decisions with separate permission and priority checks. Approved-booking overlaps are protected by a PostgreSQL exclusion constraint; a higher-priority request does not silently cancel an existing approval.
-- 24-hour change-request flow, direct edit/cancel endpoints, decision reasons and audit records.
-- Task generation on approval for coordination, room preparation, general supervision and requested sound/media support; coordinator assignment, task status and issue notes; daily operations report.
-- Persisted in-app notifications with read state.
-- CI for frontend build/tests, .NET build, PostgreSQL-backed API smoke test and Playwright browser E2E tests for administrator workflows.
+- JWT authentication, password hashing, login lockout and role/permission-based authorization.
+- Eight halls in the exact PDF order, each with configurable capacity, location, equipment, usage rules, access rules and maintenance status.
+- Configurable organization units, role definitions and P1–P5 priority levels.
+- Reservation form with event name/purpose, organizer unit, hall, date/time, attendee count, sound/media requests and notes.
+- Hall availability and calendar views (daily, weekly and monthly); capacity and overlap validation.
+- Approval/rejection with reason and history. Priority and approval authority are separate; a higher-priority request never silently cancels an already approved booking.
+- Direct changes when at least 24 hours remain; otherwise a change request with old/new values, reason, requester and approver decision.
+- Cancellation, persisted in-app notifications, audit history and reservation/usage reports.
+- Operational task workflow: coordinator, sound, media (only when requested), room preparation, general supervision and facilities tasks; status and issue notes are recorded.
+- Admin interfaces for users, roles/permissions, priorities, halls, organization units, audit and reports.
 
 ## PDF-specific configuration notes
 
-The PDF says the official BMU organization hierarchy and approval authority must be confirmed. Seeded organization units, roles and initial permissions are editable configuration, not verified official policy. An administrator must confirm the approval matrix before production use.
+The PDF explicitly says the official BMU organization hierarchy and approval authority must be confirmed. Seeded units, roles and permissions are initial editable configuration, not verified official policy. BMU must validate the approval matrix before real institutional use.
 
-The PDF does not specify exact hall capacity, building, floor or equipment values. These fields are not fabricated; an administrator must enter verified data before relying on capacity decisions. Capacity enforcement is only possible after a hall's capacity is configured.
+The PDF does not provide exact hall capacities, buildings, floors or equipment inventories. These values are not fabricated; an authorized administrator must enter verified data before capacity decisions are relied upon. Capacity validation applies once a hall's capacity is configured.
 
-## Production readiness limits
+## Verification
 
-This branch is a substantial working implementation, but it is not certified production-ready until the PostgreSQL-backed integration workflow passes and BMU validates the organization/approval matrix. The API currently uses `EnsureCreated` plus idempotent schema adjustments rather than a reviewed EF Core migration history. JWTs are held in browser session storage; production should move to an appropriately protected HttpOnly-cookie/session design and add refresh/session revocation, password reset, backup/restore drills, structured monitoring, and a formal security review. Email/SMS/push delivery is not configured; notifications are persisted and delivered in-app.
+GitHub Actions run #184 completed successfully:
+- Frontend TypeScript/Vite build and test suite.
+- .NET 10 Release build.
+- PostgreSQL-backed API smoke test covering seed data, authentication, role/user administration, reservation, calendar, approval, tasks, reports, notifications and audit.
+- Playwright browser E2E for administrator login and hall/user/role/calendar/task/change-request/audit screens.
 
-## CI and review
+## Remaining institutional / production work
+
+This is a presentation-ready local deployment package, not a certified BMU production deployment. Before live institutional use:
+- BMU must approve official unit names, reporting lines, who may approve which reservation, and the real hall data.
+- Replace startup `EnsureCreated`/schema adjustments with reviewed, versioned EF Core migrations and a controlled migration deployment.
+- Configure a real HTTPS domain/reverse proxy, secrets management, monitored backup storage and restore drills.
+- Complete a formal security review and production session strategy. The current browser client stores a short-lived JWT in sessionStorage; production should use a hardened server-managed session / HttpOnly cookie design with CSRF protection and revocation.
+- Configure external email/SMS delivery only if BMU requires it; the PDF's required in-app notifications are implemented.
+
+## Repository workflow
 
 - Draft PR: [#3 — UniRezerv PDF requirements implementation](https://github.com/milearno70/unirezerv/pull/3)
-- API integration smoke test: `scripts/api-smoke-test.mjs`
+- API smoke test: `scripts/api-smoke-test.mjs`
 - Browser E2E test: `scripts/ui-e2e-test.mjs`
 - Backend setup details: [backend/README.md](./backend/README.md)
