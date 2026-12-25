@@ -454,6 +454,7 @@ app.MapPut("/api/admin/roles/{key}", async (string key, RoleDefinitionDto dto, A
     return Results.Ok(role);
 }).RequireAuthorization("Admin");
 
+app.MapGet("/api/admin/org-units", async (AppDb db) => Results.Ok(await db.OrgUnits.OrderBy(x => x.Name).ToListAsync())).RequireAuthorization("Admin");
 app.MapPost("/api/admin/org-units", async (OrgUnitDto dto, AppDb db, ClaimsPrincipal p) =>
 {
     if (string.IsNullOrWhiteSpace(dto.Name) || string.IsNullOrWhiteSpace(dto.Type)) return Results.BadRequest();
