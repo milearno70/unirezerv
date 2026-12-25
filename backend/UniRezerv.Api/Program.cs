@@ -80,6 +80,16 @@ using (var scope = app.Services.CreateScope())
         db.OrgUnits.AddRange(units.Select(x => new OrgUnit { Name = x.Item1, Type = x.Item2, ParentName = x.Item3, IsActive = true }));
         await db.SaveChangesAsync();
     }
+    var adminEmail = Environment.GetEnvironmentVariable("BOOTSTRAP_ADMIN_EMAIL")?.Trim().ToLowerInvariant();
+    var adminPassword = Environment.GetEnvironmentVariable("BOOTSTRAP_ADMIN_PASSWORD");
+    if (!string.IsNullOrWhiteSpace(adminEmail) && !string.IsNullOrWhiteSpace(adminPassword) && !await db.Users.AnyAsync(x => x.Email == adminEmail))
+    {
+        var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<AppUser>>();
+        var admin = new AppUser { UserName = adminEmail, Email = adminEmail, NormalizedEmail = adminEmail.ToUpperInvariant(), NormalizedUserName = adminEmail.ToUpperInvariant(), FullName = Environment.GetEnvironmentVariable("BOOTSTRAP_ADMIN_NAME") ?? "System Administrator", Role = Roles.Admin, Priority = null, EmailConfirmed = true };
+        admin.PasswordHash = hasher.HashPassword(admin, adminPassword);
+        db.Users.Add(admin);
+        await db.SaveChangesAsync();
+    }
 }
 
 app.MapGet("/health", () => Results.Ok(new { status = "Healthy", service = "UniRezerv API" }));
