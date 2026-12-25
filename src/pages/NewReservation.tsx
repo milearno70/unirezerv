@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { useAuth } from '../auth/useAuth'
 import AsyncState from '../components/AsyncState'
 import { createReservation, listReservations } from '../api/reservations'
+import { isMockApi } from '../api/client'
 import type { CreateReservationInput } from '../api/reservations'
 import { invalidateReservationData, queryKeys } from '../api/queryKeys'
 import { listRooms } from '../api/rooms'
@@ -171,9 +172,7 @@ export default function NewReservation() {
           <h1 className="font-headline text-headline-md text-navy dark:text-on-navy">{t('formHeading')}</h1>
           <p className="font-body text-body-md text-secondary-text dark:text-navy-muted mt-xs">{t('formSubtitle')}</p>
         </div>
-        <span className="font-mono text-mono-sm text-secondary-text dark:text-navy-muted bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark px-sm py-xs rounded-sm self-start">
-          {t('sampleData')}
-        </span>
+        {isMockApi && <span className="font-mono text-mono-sm text-secondary-text dark:text-navy-muted bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark px-sm py-xs rounded-sm self-start">{t('sampleData')}</span>}
       </div>
 
       {user?.priority === null && (
