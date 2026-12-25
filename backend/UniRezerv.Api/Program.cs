@@ -156,7 +156,7 @@ app.MapPost("/api/reservations", async (CreateBookingDto dto, AppDb db, ClaimsPr
         x.Status == BookingStatus.Approved && x.StartTime < end && x.EndTime > start);
     if (overlap) return Results.Conflict(new { error = "approved_booking_conflict" });
     var priority = p.FindFirstValue("priority") ?? "P5";
-    if (!PriorityOrder.ContainsKey(priority)) return Results.Forbid();
+    if (!PriorityOrder.Values.ContainsKey(priority)) return Results.Forbid();
     var booking = new Booking
     {
         HallId = hall.Id, OrgUnitId = orgId, CreatedById = userId, EventName = dto.EventName.Trim(),
@@ -179,7 +179,7 @@ app.MapPost("/api/reservations/{id:guid}/decision", async (Guid id, DecisionDto 
     {
         var role = p.FindFirstValue(ClaimTypes.Role);
         var actorPriority = p.FindFirstValue("priority");
-        if (role != Roles.Admin && (actorPriority is null || !PriorityOrder.ContainsKey(actorPriority) || PriorityOrder[actorPriority] > PriorityOrder[booking.Priority]))
+        if (role != Roles.Admin && (actorPriority is null || !PriorityOrder.ContainsKey(actorPriority) || PriorityOrder.Values[actorPriority] > PriorityOrder[booking.Priority]))
             return Results.Forbid();
         var conflict = await db.Bookings.AnyAsync(x => x.Id != id && x.HallId == booking.HallId && x.Date == booking.Date && x.Status == BookingStatus.Approved && x.StartTime < booking.EndTime && x.EndTime > booking.StartTime);
         if (conflict) return Results.Conflict(new { error = "approved_booking_conflict" });
@@ -250,7 +250,7 @@ static class Roles
     public const string Facilities = "facilities", Sound = "sound_operator", Media = "media_coordinator";
     public const string RoomSupervisor = "room_supervisor", GeneralSupervisor = "general_supervisor", Coordinator = "event_coordinator";
 }
-static readonly Dictionary<string, int> PriorityOrder = new() { ["P1"] = 1, ["P2"] = 2, ["P3"] = 3, ["P4"] = 4, ["P5"] = 5 };
+static class PriorityOrder { public static readonly Dictionary<string, int> Values = new() { ["P1"] = 1, ["P2"] = 2, ["P3"] = 3, ["P4"] = 4, ["P5"] = 5 }; }
 
 class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
 {
