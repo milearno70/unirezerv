@@ -351,10 +351,16 @@ app.MapPost("/api/reservations/{id:guid}/change-requests", async (Guid id, Chang
     return Results.Created($"/api/change-requests/{request.Id}", request);
 }).RequireAuthorization();
 
-app.MapGet("/api/change-requests", async (AppDb db) =>
+app.MapGet("/api/change-requests", async (AppDb db, ClaimsPrincipal p) =>
 {
-    return Results.Ok(await db.ChangeRequests.Include(x => x.Booking).ThenInclude(x => x!.Hall).Include(x => x.RequestedBy)
-        .OrderByDescending(x => x.CreatedAt)
+    var query = db.ChangeRequests.Include(x => x.Booking).ThenInclude(x => x!.Hall).Include(x => x.RequestedBy).AsQueryable();
+    if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "calendar.read.all"))
+    {
+        var actor = p.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        var unit = p.FindFirstValue("orgUnitId");
+        query = query.Where(x => x.Booking!.CreatedById.ToString() == actor || (unit != null && x.Booking.OrgUnitId.ToString() == unit));
+    }
+    return Results.Ok(await query.OrderByDescending(x => x.CreatedAt)
         .Select(x => new { id = x.Id.ToString(), bookingId = x.BookingId.ToString(), requester = x.RequestedBy!.FullName, reason = x.Reason, status = x.Status, originalEventName = x.OriginalEventName, originalDate = x.OriginalDate.ToString("yyyy-MM-dd"), originalStart = x.OriginalStart.ToString("HH:mm"), originalEnd = x.OriginalEnd.ToString("HH:mm"), proposedDate = x.ProposedDate.HasValue ? x.ProposedDate.Value.ToString("yyyy-MM-dd") : null, proposedStart = x.ProposedStart.HasValue ? x.ProposedStart.Value.ToString("HH:mm") : null, proposedEnd = x.ProposedEnd.HasValue ? x.ProposedEnd.Value.ToString("HH:mm") : null, hall = x.Booking!.Hall!.Name, eventDate = x.Booking.Date.ToString("yyyy-MM-dd"), createdAt = x.CreatedAt, decisionNote = x.DecisionNote })
         .ToListAsync());
 }).RequireAuthorization("Approver");
