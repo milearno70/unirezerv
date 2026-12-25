@@ -13,7 +13,7 @@ function mapRole(role: string): UserRole {
 function toApiUser(user: { fullName: string; email: string; role: string; priority: string | null; department?: string | null }): AuthUser {
   const role = mapRole(user.role)
   const initials = user.fullName.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toLocaleUpperCase()
-  return { name: user.fullName, email: user.email, initials, department: user.department ?? '', role, priority: (user.priority as AuthUser['priority']) ?? rolePriority[role] }
+  return { name: user.fullName, email: user.email, initials, department: user.department ?? '', role, priority: (user.priority as AuthUser['priority']) ?? rolePriority[role], systemRole: user.role }
 }
 function toDemoUser(user: (typeof demoUsers)[number]): AuthUser {
   const { password: _password, ...publicUser } = user
