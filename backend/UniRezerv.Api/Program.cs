@@ -355,4 +355,7 @@ record LoginDto(string Email, string Password);
 record HallDto(string Name, int SortOrder, int? Capacity, string? Building, string? Floor, string[] Equipment, string? UsageRules, string[] AllowedRoles, string? AccessRule);
 record CreateBookingDto(Guid HallId, string EventName, string Purpose, DateTime Date, string StartTime, string EndTime, int AttendeeCount, bool NeedsSound, bool NeedsMedia, string? Notes);
 record DecisionDto(string Decision, string? Reason);
-record ChangeRequestDto(string Reason, DateTime? ProposedDate, string? ProposedStart, string? ProposedEnd);\nrecord CreateUserDto(string FullName, string Email, string TemporaryPassword, string Role, string? Priority, Guid? OrgUnitId);\nrecord UpdateBookingDto(string EventName, string Purpose, DateTime Date, string StartTime, string EndTime, int AttendeeCount, bool NeedsSound, bool NeedsMedia, string? Notes);\nrecord ChangeDecisionDto(bool Approve, string? Reason);
+record ChangeRequestDto(string Reason, DateTime? ProposedDate, string? ProposedStart, string? ProposedEnd);
+record CreateUserDto(string FullName, string Email, string TemporaryPassword, string Role, string? Priority, Guid? OrgUnitId);
+record UpdateBookingDto(string EventName, string Purpose, DateTime Date, string StartTime, string EndTime, int AttendeeCount, bool NeedsSound, bool NeedsMedia, string? Notes);
+record ChangeDecisionDto(bool Approve, string? Reason);
