@@ -580,7 +580,11 @@ app.MapPut("/api/admin/users/{id:guid}", async (Guid id, AdminUserUpdateDto dto,
 app.MapGet("/api/reports/detailed", async (DateTime? from, DateTime? to, AppDb db, ClaimsPrincipal p) =>
 {
     var query = db.Bookings.Include(x => x.Hall).Include(x => x.OrgUnit).AsQueryable();
-    if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "reports.read")) { var unit = p.FindFirstValue("orgUnitId"); query = query.Where(x => unit != null && x.OrgUnitId.ToString() == unit); }
+    if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "reports.read"))
+    {
+        var visibleUnits = await GetVisibleOrgUnitIds(db, p);
+        query = query.Where(x => x.OrgUnitId.HasValue && visibleUnits.Contains(x.OrgUnitId.Value));
+    }
     if (from.HasValue) query = query.Where(x => x.Date >= from.Value.Date);
     if (to.HasValue) query = query.Where(x => x.Date <= to.Value.Date);
     var rows = await query.ToListAsync();
