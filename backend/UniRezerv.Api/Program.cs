@@ -186,7 +186,7 @@ app.MapPost("/api/auth/login", async (LoginDto dto, AppDb db, IPasswordHasher<Ap
 
 app.MapGet("/api/auth/session", (ClaimsPrincipal p) => Results.Ok(new
 {
-    user = new { id = p.FindFirstValue(JwtRegisteredClaimNames.Sub), name = p.Identity?.Name, email = p.FindFirstValue(ClaimTypes.Email), role = p.FindFirstValue(ClaimTypes.Role), priority = p.FindFirstValue("priority"), department = p.FindFirstValue("department"), permissions = p.FindAll("permission").Select(x => x.Value).ToArray() }
+    user = new { id = (p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub)), name = p.Identity?.Name, email = p.FindFirstValue(ClaimTypes.Email), role = p.FindFirstValue(ClaimTypes.Role), priority = p.FindFirstValue("priority"), department = p.FindFirstValue("department"), permissions = p.FindAll("permission").Select(x => x.Value).ToArray() }
 })).RequireAuthorization();
 
 app.MapGet("/api/org-units", async (AppDb db) => Results.Ok(await db.OrgUnits.Where(x => x.IsActive).OrderBy(x => x.Name).ToListAsync())).RequireAuthorization();
@@ -232,7 +232,7 @@ app.MapGet("/api/reservations", async (AppDb db, ClaimsPrincipal p) =>
     var role = p.FindFirstValue(ClaimTypes.Role);
     var query = db.Bookings.Include(x => x.Hall).Include(x => x.OrgUnit).Include(x => x.CreatedBy).AsQueryable();
     if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "calendar.read.all"))
-        query = query.Where(x => x.CreatedById.ToString() == p.FindFirstValue(JwtRegisteredClaimNames.Sub) || x.OrgUnitId.ToString() == p.FindFirstValue("orgUnitId"));
+        query = query.Where(x => x.CreatedById.ToString() == (p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub)) || x.OrgUnitId.ToString() == p.FindFirstValue("orgUnitId"));
     return Results.Ok(await query.OrderByDescending(x => x.CreatedAt).Select(x => new { id = x.Id.ToString(), applicant = x.CreatedBy!.FullName, department = x.OrgUnit == null ? "" : x.OrgUnit.Name, room = x.Hall!.Name, location = (x.Hall.Building ?? "") + (x.Hall.Floor == null ? "" : " · " + x.Hall.Floor), date = x.Date.ToString("yyyy-MM-dd"), time = x.StartTime.ToString("HH:mm") + " – " + x.EndTime.ToString("HH:mm"), priority = x.Priority, status = x.Status.ToString(), purpose = x.Purpose, notes = x.Notes, eventName = x.EventName, attendeeCount = x.AttendeeCount, needsSound = x.NeedsSound, needsMedia = x.NeedsMedia, hallId = x.HallId }).ToListAsync());
 }).RequireAuthorization();
 
@@ -245,7 +245,7 @@ app.MapPost("/api/reservations", async (CreateBookingDto dto, AppDb db, ClaimsPr
     if (hall is null || !hall.IsActive || hall.IsUnderMaintenance) return Results.BadRequest(new { error = "hall_unavailable" });
     var role = p.FindFirstValue(ClaimTypes.Role) ?? "";
     if (hall.AllowedRoles.Length > 0 && !hall.AllowedRoles.Contains(role)) return Results.Forbid();
-    var userId = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+    var userId = Guid.Parse((p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub))!);
     var orgIdText = p.FindFirstValue("orgUnitId");
     var orgId = Guid.TryParse(orgIdText, out var parsedOrg) ? parsedOrg : (Guid?)null;
     if (hall.Capacity is int cap && dto.AttendeeCount > cap) return Results.BadRequest(new { error = "capacity_exceeded", capacity = cap });
@@ -290,7 +290,7 @@ app.MapPost("/api/reservations/{id:guid}/decision", async (Guid id, DecisionDto 
     else return Results.BadRequest(new { error = "invalid_decision" });
     booking.DecisionNote = dto.Reason?.Trim();
     booking.DecidedAt = DateTime.UtcNow;
-    booking.DecidedById = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+    booking.DecidedById = Guid.Parse((p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub))!);
     try { await db.SaveChangesAsync(); }
     catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg && pg.SqlState == PostgresErrorCodes.ExclusionViolation) { return Results.Conflict(new { error = "approved_booking_conflict" }); }
     await Audit(db, p, dto.Decision == "approve" ? "booking.approved" : "booking.rejected", "Booking", id.ToString(), new { dto.Reason });
@@ -319,7 +319,7 @@ app.MapPatch("/api/reservations/{id:guid}", async (Guid id, UpdateBookingDto dto
 {
     var booking = await db.Bookings.Include(x => x.Hall).FirstOrDefaultAsync(x => x.Id == id);
     if (booking is null) return Results.NotFound();
-    var actor = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+    var actor = Guid.Parse((p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub))!);
     if (booking.CreatedById != actor && p.FindFirstValue(ClaimTypes.Role) != Roles.Admin) return Results.Forbid();
     if (!TimeOnly.TryParse(dto.StartTime, out var start) || !TimeOnly.TryParse(dto.EndTime, out var end) || end <= start) return Results.BadRequest(new { error = "invalid_time_range" });
     var startsAt = dto.Date.Date.Add(start.ToTimeSpan());
@@ -338,7 +338,7 @@ app.MapPatch("/api/reservations/{id:guid}", async (Guid id, UpdateBookingDto dto
 app.MapPost("/api/reservations/{id:guid}/cancel", async (Guid id, DecisionDto dto, AppDb db, ClaimsPrincipal p) =>
 {
     var booking = await db.Bookings.FindAsync(id); if (booking is null) return Results.NotFound();
-    var actor = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+    var actor = Guid.Parse((p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub))!);
     if (booking.CreatedById != actor && p.FindFirstValue(ClaimTypes.Role) != Roles.Admin) return Results.Forbid();
     if (booking.Status is BookingStatus.Cancelled or BookingStatus.Rejected) return Results.Conflict(new { error = "booking_already_closed" });
     booking.Status = BookingStatus.Cancelled; booking.DecisionNote = dto.Reason?.Trim();
@@ -350,7 +350,7 @@ app.MapPost("/api/reservations/{id:guid}/change-requests", async (Guid id, Chang
 {
     var booking = await db.Bookings.FindAsync(id);
     if (booking is null) return Results.NotFound();
-    var actor = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+    var actor = Guid.Parse((p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub))!);
     if (booking.CreatedById != actor && p.FindFirstValue(ClaimTypes.Role) != Roles.Admin) return Results.Forbid();
     var hours = (booking.Date.Date.Add(booking.StartTime.ToTimeSpan()) - DateTime.UtcNow).TotalHours;
     if (hours >= 24) return Results.BadRequest(new { error = "use_direct_update_within_24h_rule" });
@@ -366,7 +366,7 @@ app.MapGet("/api/change-requests", async (AppDb db, ClaimsPrincipal p) =>
     var query = db.ChangeRequests.Include(x => x.Booking).ThenInclude(x => x!.Hall).Include(x => x.RequestedBy).AsQueryable();
     if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "calendar.read.all"))
     {
-        var actor = p.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        var actor = (p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub));
         var unit = p.FindFirstValue("orgUnitId");
         query = query.Where(x => x.Booking!.CreatedById.ToString() == actor || (unit != null && x.Booking.OrgUnitId.ToString() == unit));
     }
@@ -400,7 +400,7 @@ app.MapPost("/api/change-requests/{id:guid}/decision", async (Guid id, ChangeDec
 
 app.MapGet("/api/reservation-log", async (AppDb db, ClaimsPrincipal p) =>
 {
-    var actor = p.FindFirstValue(JwtRegisteredClaimNames.Sub);
+    var actor = (p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub));
     var query = db.AuditEntries.Where(x => x.Entity == "Booking").AsQueryable();
     if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "calendar.read.all"))
     {
@@ -415,7 +415,7 @@ app.MapGet("/api/reservation-log", async (AppDb db, ClaimsPrincipal p) =>
 
 app.MapGet("/api/notifications", async (AppDb db, ClaimsPrincipal p) =>
 {
-    var id = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+    var id = Guid.Parse((p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub))!);
     return Results.Ok(await db.Notifications.Where(x => x.UserId == id).OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync());
 }).RequireAuthorization();
 
@@ -450,7 +450,7 @@ app.MapGet("/api/calendar", async (DateTime? from, DateTime? to, Guid? hallId, A
     if (hallId.HasValue) query = query.Where(x => x.HallId == hallId.Value);
     if (!p.HasClaim("permission", "*") && !p.HasClaim("permission", "calendar.read.all"))
     {
-        var userId = p.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        var userId = (p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub));
         var unitId = p.FindFirstValue("orgUnitId");
         query = query.Where(x => x.CreatedById.ToString() == userId || (unitId != null && x.OrgUnitId.ToString() == unitId));
     }
@@ -465,7 +465,7 @@ app.MapGet("/api/operations/assignees", async (AppDb db) =>
 
 app.MapGet("/api/tasks", async (AppDb db, ClaimsPrincipal p, bool? mine) =>
 {
-    var userId = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+    var userId = Guid.Parse((p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub))!);
     var role = p.FindFirstValue(ClaimTypes.Role);
     var query = db.WorkTasks.Include(x => x.Booking).ThenInclude(x => x!.Hall).AsQueryable();
     var canReadAll = p.HasClaim("permission", "*") || p.HasClaim("permission", "tasks.read.all") || p.HasClaim("permission", "tasks.manage");
@@ -488,7 +488,7 @@ app.MapPost("/api/tasks", async (TaskCreateDto dto, AppDb db, ClaimsPrincipal p)
 app.MapPatch("/api/tasks/{id:guid}", async (Guid id, TaskUpdateDto dto, AppDb db, ClaimsPrincipal p) =>
 {
     var task = await db.WorkTasks.FindAsync(id); if (task is null) return Results.NotFound();
-    var actor = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+    var actor = Guid.Parse((p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub))!);
     var role = p.FindFirstValue(ClaimTypes.Role);
     if (task.AssigneeId != actor && !p.HasClaim("permission", "*") && !p.HasClaim("permission", "tasks.manage")) return Results.Forbid();
     if (task.AssigneeId == actor && !p.HasClaim("permission", "*") && !p.HasClaim("permission", "tasks.update.assigned") && !p.HasClaim("permission", "tasks.manage")) return Results.Forbid();
@@ -553,7 +553,7 @@ app.MapPut("/api/admin/org-units/{id:guid}", async (Guid id, OrgUnitDto dto, App
 app.MapPut("/api/admin/users/{id:guid}", async (Guid id, AdminUserUpdateDto dto, AppDb db, ClaimsPrincipal p) =>
 {
     var user = await db.Users.FindAsync(id); if (user is null) return Results.NotFound();
-    if (user.Id == Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!) && !dto.IsActive) return Results.BadRequest(new { error = "cannot_deactivate_self" });
+    if (user.Id == Guid.Parse((p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub))!) && !dto.IsActive) return Results.BadRequest(new { error = "cannot_deactivate_self" });
     if (!await db.RoleDefinitions.AnyAsync(x => x.Key == dto.Role)) return Results.BadRequest(new { error = "unknown_role" });
     if (dto.Priority is not null && !await db.PriorityDefinitions.AnyAsync(x => x.Code == dto.Priority)) return Results.BadRequest(new { error = "invalid_priority" });
     user.Role = dto.Role; user.Priority = dto.Priority; user.OrgUnitId = dto.OrgUnitId; user.IsActive = dto.IsActive;
@@ -581,7 +581,7 @@ app.MapGet("/api/reports/detailed", async (DateTime? from, DateTime? to, AppDb d
 
 app.MapPost("/api/notifications/{id:guid}/read", async (Guid id, AppDb db, ClaimsPrincipal p) =>
 {
-    var userId = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+    var userId = Guid.Parse((p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub))!);
     var item = await db.Notifications.FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId);
     if (item is null) return Results.NotFound();
     item.ReadAt = DateTime.UtcNow; await db.SaveChangesAsync(); return Results.Ok(item);
@@ -604,7 +604,7 @@ static async Task Audit(AppDb db, ClaimsPrincipal p, string action, string entit
 {
     db.AuditEntries.Add(new AuditEntry
     {
-        ActorId = Guid.TryParse(p.FindFirstValue(JwtRegisteredClaimNames.Sub), out var actor) ? actor : null,
+        ActorId = Guid.TryParse((p.FindFirstValue(ClaimTypes.NameIdentifier) ?? p.FindFirstValue(JwtRegisteredClaimNames.Sub)), out var actor) ? actor : null,
         ActorName = p.Identity?.Name ?? "unknown", Action = action, Entity = entity, EntityId = entityId,
         Details = System.Text.Json.JsonSerializer.Serialize(data), CreatedAt = DateTime.UtcNow
     });
