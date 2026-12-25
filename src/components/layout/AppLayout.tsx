@@ -49,6 +49,7 @@ const ADMIN_NAV: NavItem[] = [
   { labelKey: 'navCalendar', icon: 'calendar_month', to: '/calendar' },
   { labelKey: 'navTasks', icon: 'task_alt', to: '/tasks' },
   { labelKey: 'navRooms', icon: 'meeting_room', to: '/reservations', tab: 'rooms' },
+  { labelKey: 'navManageHalls', icon: 'edit_location_alt', to: '/admin/halls' },
   { labelKey: 'navEquipment', icon: 'devices', to: '/reservations', tab: 'equipment' },
   { labelKey: 'navUsers', icon: 'group', to: '/admin/users' },
   { labelKey: 'navPriority', icon: 'low_priority', to: '/admin/priority' },
