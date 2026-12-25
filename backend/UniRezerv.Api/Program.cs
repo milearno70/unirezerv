@@ -355,7 +355,7 @@ app.MapGet("/api/reports/overview", async (AppDb db) => Results.Ok(new
     rooms = await db.Halls.CountAsync(),
     soundRequests = await db.Bookings.CountAsync(x => x.NeedsSound),
     mediaRequests = await db.Bookings.CountAsync(x => x.NeedsMedia)
-})).RequireAuthorization("Approver");
+})).RequireAuthorization("ReportReader");
 
 
 app.MapGet("/api/calendar", async (DateTime? from, DateTime? to, Guid? hallId, AppDb db, ClaimsPrincipal p) =>
@@ -380,7 +380,7 @@ app.MapGet("/api/tasks", async (AppDb db, ClaimsPrincipal p, bool? mine) =>
     var role = p.FindFirstValue(ClaimTypes.Role);
     var query = db.WorkTasks.Include(x => x.Booking).ThenInclude(x => x!.Hall).AsQueryable();
     var canReadAll = p.HasClaim("permission", "*") || p.HasClaim("permission", "tasks.read.all") || p.HasClaim("permission", "tasks.manage");
-    if (mine == true || (!canReadAll && p.HasClaim("permission", "tasks.read.assigned"))) query = query.Where(x => x.AssigneeId == userId);
+    if (mine == true || (!canReadAll && p.HasClaim("permission", "tasks.read.assigned"))) { if (!canReadAll && !p.HasClaim("permission", "tasks.read.assigned")) return Results.Forbid(); query = query.Where(x => x.AssigneeId == userId); }
     else if (!canReadAll) return Results.Forbid();
     return Results.Ok(await query.OrderBy(x => x.DueAt).ThenBy(x => x.CreatedAt).Select(x => new { x.Id, x.BookingId, title = x.Title, x.TaskType, x.AssigneeId, x.Status, x.Notes, x.DueAt, x.CompletedAt, booking = x.Booking == null ? null : new { x.Booking.EventName, hall = x.Booking.Hall!.Name, x.Booking.Date, start = x.Booking.StartTime.ToString("HH:mm"), end = x.Booking.EndTime.ToString("HH:mm"), x.Booking.NeedsSound, x.Booking.NeedsMedia } }).ToListAsync());
 }).RequireAuthorization();
