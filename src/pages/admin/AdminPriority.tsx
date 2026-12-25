@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useTranslation } from 'react-i18next'
 import AdminPageHeader from '../../components/admin/AdminPageHeader'
 import { isMockApi, requestApi } from '../../api/client'
 
@@ -17,14 +16,12 @@ const priorities = [
   ['P4','Kafedralar, şöbələr və başqa bölmələr'], ['P5','Tələbə təşkilatları və klublar'],
 ]
 export default function AdminPriority() {
-  const { t } = useTranslation()
   const client = useQueryClient()
   const [drafts,setDrafts] = useState<Record<string,Role>>({})
   const [newRole,setNewRole] = useState({key:'',name:''})
   const rolesQuery = useQuery({queryKey:['admin-roles'],queryFn:()=>requestApi<Role[]>('/api/admin/roles')})
   const save = useMutation({mutationFn:(role:Role)=>requestApi<Role>(`/api/admin/roles/${encodeURIComponent(role.key)}`,{method:'PUT',body:JSON.stringify({name:role.name,permissions:role.permissions})}),onSuccess:()=>{setDrafts({});void client.invalidateQueries({queryKey:['admin-roles']})}})
   const create = useMutation({mutationFn:()=>requestApi<Role>('/api/admin/roles',{method:'POST',body:JSON.stringify({key:newRole.key,name:newRole.name,permissions:[]})}),onSuccess:()=>{setNewRole({key:'',name:''});void client.invalidateQueries({queryKey:['admin-roles']})}})
-  const { t: translate } = useTranslation()
   if (rolesQuery.isPending) return <p className="p-lg">Yüklənir…</p>
   if (rolesQuery.isError) return <p role="alert" className="p-lg text-primary">Rol icazələri yüklənmədi. Bu səhifə üçün sistem administratoru hesabı ilə daxil olun.</p>
   const roles = rolesQuery.data ?? []
