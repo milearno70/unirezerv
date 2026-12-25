@@ -8,7 +8,6 @@ type Role = { key: string; name: string; permissions: string[] }
 type Unit = { id: string; name: string; type: string }
 type PriorityItem = { code: string; label: string; rank: number }
 type User = { id: string; fullName: string; email: string; role: string; priority: string | null; orgUnitId: string | null; isActive: boolean }
-const priorities = ['P1','P2','P3','P4','P5']
 const demoRoles: Role[] = [
   { key:'system_admin', name:'Sistem administratoru', permissions:['*'] }, { key:'rector', name:'Rektorluq', permissions:[] },
   { key:'vice_rector', name:'Prorektorluq', permissions:[] }, { key:'dean', name:'Dekanlıq', permissions:[] },
@@ -67,7 +66,7 @@ export default function AdminUsers() {
         <tbody>{visible.map(user=>{const value={...user,...edits[user.id]};return <tr key={user.id} className="border-b border-border-subtle">
           <td className="p-sm"><p className="font-medium">{user.fullName}</p><p className="text-sm text-secondary-text">{user.email}</p></td>
           <td className="p-sm"><select value={value.role} disabled={isMockApi} onChange={e=>setEdits({...edits,[user.id]:{...edits[user.id],role:e.target.value}})} className="h-10 rounded border bg-surface-light dark:bg-navy px-sm">{roles.map(r=><option key={r.key} value={r.key}>{r.name}</option>)}</select></td>
-          <td className="p-sm"><select value={value.priority ?? ''} disabled={isMockApi} onChange={e=>setEdits({...edits,[user.id]:{...edits[user.id],priority:e.target.value || null}})} className="h-10 rounded border bg-surface-light dark:bg-navy px-sm"><option value="">—</option>{priorities.map(p=><option key={p}>{p}</option>)}</select></td>
+          <td className="p-sm"><select value={value.priority ?? ''} disabled={isMockApi} onChange={e=>setEdits({...edits,[user.id]:{...edits[user.id],priority:e.target.value || null}})} className="h-10 rounded border bg-surface-light dark:bg-navy px-sm"><option value="">—</option>{priorities.map(p=><option key={p.code} value={p.code}>{p.code} · {p.label}</option>)}</select></td>
           <td className="p-sm"><select value={value.orgUnitId ?? ''} disabled={isMockApi} onChange={e=>setEdits({...edits,[user.id]:{...edits[user.id],orgUnitId:e.target.value || null}})} className="h-10 rounded border bg-surface-light dark:bg-navy px-sm"><option value="">—</option>{units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></td>
           <td className="p-sm"><label className="inline-flex gap-xs items-center"><input type="checkbox" checked={value.isActive} disabled={isMockApi} onChange={e=>setEdits({...edits,[user.id]:{...edits[user.id],isActive:e.target.checked}})} />Aktiv</label></td>
           <td className="p-sm"><button type="button" disabled={isMockApi || updateMutation.isPending || !edits[user.id]} onClick={()=>updateMutation.mutate(value)} className="rounded bg-primary text-on-primary px-md py-sm disabled:opacity-40">Yadda saxla</button></td>
