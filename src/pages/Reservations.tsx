@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import WeeklySchedule from '../components/WeeklySchedule'
 import AsyncState from '../components/AsyncState'
 import { listReservations } from '../api/reservations'
+import { isMockApi } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
 import { listRooms } from '../api/rooms'
 import type { Room, RoomAvailability } from '../types/room'
@@ -37,6 +38,8 @@ const availabilityStyles: Record<RoomAvailability, { labelKey: string; badge: st
   },
 }
 
+function getLocalDate(date: Date) { const y=date.getFullYear(); const m=String(date.getMonth()+1).padStart(2,'0'); const d=String(date.getDate()).padStart(2,'0'); return `${y}-${m}-${d}` }
+
 function getAvailability(
   room: Room,
   date: string,
@@ -61,7 +64,7 @@ export default function Reservations() {
   const [building, setBuilding] = useState('')
   const [capacity, setCapacity] = useState(0)
   const [equipment, setEquipment] = useState('')
-  const [date, setDate] = useState('2026-12-04')
+  const [date, setDate] = useState(() => getLocalDate(new Date()))
   const [startTime, setStartTime] = useState('10:00')
   const [endTime, setEndTime] = useState('12:00')
   const [viewMode, setViewMode] = useState<'list' | 'week'>('list')
@@ -107,9 +110,7 @@ export default function Reservations() {
           <p className="font-body text-body-md text-secondary-text dark:text-navy-muted mt-xs">{t('resSubtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-md self-start sm:self-auto">
-          <span className="font-mono text-mono-sm text-secondary-text dark:text-navy-muted bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark px-sm py-xs rounded-sm">
-            {t('sampleData')}
-          </span>
+          {isMockApi && <span className="font-mono text-mono-sm text-secondary-text dark:text-navy-muted bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark px-sm py-xs rounded-sm">{t('sampleData')}</span>}
           <div
             role="group"
             aria-label={t('resViewMode')}
