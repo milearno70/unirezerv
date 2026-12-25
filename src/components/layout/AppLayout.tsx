@@ -127,9 +127,20 @@ export default function AppLayout({ variant }: { variant: Variant }) {
 
   const isAdmin = variant === 'admin'
   if (!user) return null
-  const canAccessTasks = ['system_admin','event_coordinator','general_supervisor','sound_operator','media_coordinator','room_supervisor','facilities'].includes(user.systemRole ?? '')
-  const nav = (isAdmin ? ADMIN_NAV : USER_NAV).filter(item => item.to !== '/tasks' || canAccessTasks)
   const isSuperadmin = user.role === 'superadmin'
+  const hasPermission = (permission:string) => user.permissions?.includes('*') || user.permissions?.includes(permission)
+  const canAccessTasks = hasPermission('tasks.read.all') || hasPermission('tasks.read.assigned') || hasPermission('tasks.manage') || hasPermission('tasks.update.assigned')
+  const nav = (isAdmin ? ADMIN_NAV : USER_NAV).filter(item => {
+    if (!isAdmin) return item.to !== '/tasks' || canAccessTasks
+    if (isSuperadmin) return true
+    if (item.to === '/admin') return true
+    if (item.to === '/admin/requests') return hasPermission('reservations.approve')
+    if (item.to === '/admin/reports') return hasPermission('reports.read') || hasPermission('reports.read.unit')
+    if (item.to === '/admin/calendar') return hasPermission('calendar.read.all') || hasPermission('calendar.read.unit')
+    if (item.to === '/admin/tasks') return canAccessTasks
+    if (item.action === 'notifications') return true
+    return false
+  })
   const notificationItems = isMockApi
     ? getNotificationItems(user, isAdmin, reservationsQuery.data ?? [], logsQuery.data ?? [])
     : (serverNotificationsQuery.data ?? []).map(item => ({ id:item.id, room:'', applicant:'', date:'', kind:'system' as const, status:'Pending' as const, title:item.title, message:item.message, at:item.createdAt, readAt:item.readAt }))
