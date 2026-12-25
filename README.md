@@ -33,7 +33,7 @@ The bootstrap administrator is created from the `BOOTSTRAP_ADMIN_*` variables if
 - 24-hour change-request flow, direct edit/cancel endpoints, decision reasons and audit records.
 - Task generation on approval for coordination, room preparation, general supervision and requested sound/media support; coordinator assignment, task status and issue notes; daily operations report.
 - Persisted in-app notifications with read state.
-- CI for frontend build/tests, .NET build and a PostgreSQL-backed API smoke test.
+- CI for frontend build/tests, .NET build, PostgreSQL-backed API smoke test and Playwright browser E2E tests for administrator workflows.
 
 ## PDF-specific configuration notes
 
@@ -48,5 +48,6 @@ This branch is a substantial working implementation, but it is not certified pro
 ## CI and review
 
 - Draft PR: [#3 — UniRezerv PDF requirements implementation](https://github.com/milearno70/unirezerv/pull/3)
-- Integration smoke test: `scripts/api-smoke-test.mjs`
+- API integration smoke test: `scripts/api-smoke-test.mjs`
+- Browser E2E test: `scripts/ui-e2e-test.mjs`
 - Backend setup details: [backend/README.md](./backend/README.md)
