@@ -21,7 +21,7 @@ function EventCard({item}:{item:Reservation}) {
   </article>
 }
 export default function CalendarPage(){
-  const {t,i18n}=useTranslation()
+  const {i18n}=useTranslation()
   const [mode,setMode]=useState<Mode>('week')
   const [selectedDate,setSelectedDate]=useState(()=>iso(new Date()))
   const [hallId,setHallId]=useState('')
