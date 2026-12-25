@@ -49,6 +49,26 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDb>();
     await db.Database.EnsureCreatedAsync();
+    if (!await db.RoleDefinitions.AnyAsync())
+    {
+        var defaults = new[] {
+            new RoleDefinition { Key = Roles.Admin, Name = "Sistem administratoru", Permissions = ["*"] },
+            new RoleDefinition { Key = Roles.Rector, Name = "Rektorluq", Permissions = ["calendar.read.all","reports.read","reservations.approve","tasks.read.all"] },
+            new RoleDefinition { Key = Roles.ViceRector, Name = "Prorektorluq", Permissions = ["calendar.read.all","reports.read","reservations.approve","tasks.read.all"] },
+            new RoleDefinition { Key = Roles.Dean, Name = "Dekanlıq", Permissions = ["calendar.read.unit","reports.read.unit","reservations.approve","tasks.read.unit"] },
+            new RoleDefinition { Key = Roles.DepartmentHead, Name = "Kafedra rəhbəri", Permissions = ["calendar.read.unit","reservations.approve"] },
+            new RoleDefinition { Key = Roles.Department, Name = "Şöbə və kafedra", Permissions = ["calendar.read.unit"] },
+            new RoleDefinition { Key = Roles.StudentOrg, Name = "Tələbə təşkilatı", Permissions = ["calendar.read.unit"] },
+            new RoleDefinition { Key = Roles.Club, Name = "Klub", Permissions = ["calendar.read.unit"] },
+            new RoleDefinition { Key = Roles.Coordinator, Name = "Tədbir koordinatoru", Permissions = ["tasks.read.all","tasks.manage"] },
+            new RoleDefinition { Key = Roles.Sound, Name = "Səs sisteminə cavabdeh", Permissions = ["tasks.read.assigned","tasks.update.assigned"] },
+            new RoleDefinition { Key = Roles.Media, Name = "Mediaya cavabdeh", Permissions = ["tasks.read.assigned","tasks.update.assigned"] },
+            new RoleDefinition { Key = Roles.RoomSupervisor, Name = "Zal nəzarətçisi", Permissions = ["tasks.read.assigned","tasks.update.assigned"] },
+            new RoleDefinition { Key = Roles.GeneralSupervisor, Name = "Ümumi nəzarətçi", Permissions = ["calendar.read.all","reports.read","tasks.read.all","tasks.manage"] },
+            new RoleDefinition { Key = Roles.Facilities, Name = "Təsərrüfat və texniki xidmət", Permissions = ["tasks.read.assigned","tasks.update.assigned","reports.read.unit"] }
+        };
+        db.RoleDefinitions.AddRange(defaults); await db.SaveChangesAsync();
+    }
     if (!await db.Halls.AnyAsync())
     {
         var names = new[] { "Rektorluq akt zalı", "Konfrans zalı", "Tempus", "Yeni korpus akt zalı", "IIF Abşeron zalı", "IIF akt zalı", "Texnopark iclas otağı", "Klub iclas otağı" };
@@ -99,6 +119,7 @@ app.MapPost("/api/auth/login", async (LoginDto dto, AppDb db, IPasswordHasher<Ap
     var user = await db.Users.Include(x => x.OrgUnit).SingleOrDefaultAsync(x => x.Email == dto.Email.ToLower());
     if (user is null || !user.IsActive || hasher.VerifyHashedPassword(user, user.PasswordHash, dto.Password) == PasswordVerificationResult.Failed)
         return Results.Unauthorized();
+    var rolePermissions = await db.RoleDefinitions.Where(x => x.Key == user.Role).SelectMany(x => x.Permissions).ToListAsync();
     var claims = new[]
     {
         new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
@@ -107,7 +128,7 @@ app.MapPost("/api/auth/login", async (LoginDto dto, AppDb db, IPasswordHasher<Ap
         new Claim(ClaimTypes.Role, user.Role),
         new Claim("priority", user.Priority ?? ""),
         new Claim("orgUnitId", user.OrgUnitId?.ToString() ?? "")
-    };
+    }.Concat(rolePermissions.Select(permission => new Claim("permission", permission))).ToArray();
     var creds = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)), SecurityAlgorithms.HmacSha256);
     var token = new JwtSecurityToken(builder.Configuration["Jwt:Issuer"] ?? "unirezerv", builder.Configuration["Jwt:Audience"] ?? "unirezerv-client", claims, expires: DateTime.UtcNow.AddHours(8), signingCredentials: creds);
     return Results.Ok(new { accessToken = new JwtSecurityTokenHandler().WriteToken(token), expiresAt = token.ValidTo, user = new { user.Id, user.FullName, user.Email, user.Role, user.Priority, department = user.OrgUnit?.Name } });
@@ -219,6 +240,17 @@ app.MapPost("/api/reservations/{id:guid}/decision", async (Guid id, DecisionDto 
     await db.SaveChangesAsync();
     await Audit(db, p, $"booking.{dto.Decision}d", "Booking", id.ToString(), new { dto.Reason });
     db.Notifications.Add(new Notification { UserId = booking.CreatedById, Title = "Sifariş yeniləndi", Message = $"“{booking.EventName}” tədbiri: {booking.Status}.", CreatedAt = DateTime.UtcNow });
+    if (booking.Status == BookingStatus.Approved)
+    {
+        var coordinator = await db.Users.Where(x => x.Role == Roles.Coordinator && x.IsActive).OrderBy(x => x.Id).FirstOrDefaultAsync();
+        var supervisor = await db.Users.Where(x => x.Role == Roles.RoomSupervisor && x.IsActive).OrderBy(x => x.Id).FirstOrDefaultAsync();
+        var general = await db.Users.Where(x => x.Role == Roles.GeneralSupervisor && x.IsActive).OrderBy(x => x.Id).FirstOrDefaultAsync();
+        if (coordinator != null) db.WorkTasks.Add(new WorkTask { BookingId = booking.Id, TaskType = "COORDINATION", AssigneeId = coordinator.Id, Title = "Tədbir hazırlığını koordinasiya et" });
+        if (supervisor != null) db.WorkTasks.Add(new WorkTask { BookingId = booking.Id, TaskType = "ROOM_PREP", AssigneeId = supervisor.Id, Title = "Zalı hazırla və tədbirdən sonra təhvil al" });
+        if (general != null) db.WorkTasks.Add(new WorkTask { BookingId = booking.Id, TaskType = "GENERAL_CHECK", AssigneeId = general.Id, Title = "Gündəlik hazırlığı və zal vəziyyətini yoxla" });
+        if (booking.NeedsSound) { var sound = await db.Users.Where(x => x.Role == Roles.Sound && x.IsActive).FirstOrDefaultAsync(); if (sound != null) db.WorkTasks.Add(new WorkTask { BookingId = booking.Id, TaskType = "SOUND", AssigneeId = sound.Id, Title = "Səs avadanlığını hazırla və sına" }); }
+        if (booking.NeedsMedia) { var media = await db.Users.Where(x => x.Role == Roles.Media && x.IsActive).FirstOrDefaultAsync(); if (media != null) db.WorkTasks.Add(new WorkTask { BookingId = booking.Id, TaskType = "MEDIA", AssigneeId = media.Id, Title = "Fotoqraf/media iştirakını təşkil et" }); }
+    }
     await db.SaveChangesAsync();
     return Results.Ok(booking);
 }).RequireAuthorization("Approver");
@@ -305,6 +337,137 @@ app.MapGet("/api/reports/overview", async (AppDb db) => Results.Ok(new
     mediaRequests = await db.Bookings.CountAsync(x => x.NeedsMedia)
 })).RequireAuthorization("Approver");
 
+
+app.MapGet("/api/calendar", async (DateTime? from, DateTime? to, Guid? hallId, AppDb db, ClaimsPrincipal p) =>
+{
+    var role = p.FindFirstValue(ClaimTypes.Role) ?? "";
+    var query = db.Bookings.Include(x => x.Hall).Include(x => x.OrgUnit).AsQueryable();
+    if (from.HasValue) query = query.Where(x => x.Date >= from.Value.Date);
+    if (to.HasValue) query = query.Where(x => x.Date <= to.Value.Date);
+    if (hallId.HasValue) query = query.Where(x => x.HallId == hallId.Value);
+    if (role is not (Roles.Admin or Roles.Rector or Roles.ViceRector or Roles.GeneralSupervisor))
+    {
+        var userId = p.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        var unitId = p.FindFirstValue("orgUnitId");
+        query = query.Where(x => x.CreatedById.ToString() == userId || (unitId != null && x.OrgUnitId.ToString() == unitId));
+    }
+    return Results.Ok(await query.OrderBy(x => x.Date).ThenBy(x => x.StartTime).Select(x => new { x.Id, x.HallId, hall = x.Hall!.Name, x.EventName, x.Purpose, x.Date, startTime = x.StartTime.ToString("HH:mm"), endTime = x.EndTime.ToString("HH:mm"), x.AttendeeCount, x.Status, x.Priority, x.NeedsSound, x.NeedsMedia }).ToListAsync());
+}).RequireAuthorization();
+
+app.MapGet("/api/tasks", async (AppDb db, ClaimsPrincipal p, bool? mine) =>
+{
+    var userId = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+    var role = p.FindFirstValue(ClaimTypes.Role);
+    var query = db.WorkTasks.Include(x => x.Booking).ThenInclude(x => x!.Hall).AsQueryable();
+    if (mine == true || role is Roles.Sound or Roles.Media or Roles.RoomSupervisor or Roles.Facilities)
+        query = query.Where(x => x.AssigneeId == userId);
+    else if (role is not (Roles.Admin or Roles.Coordinator or Roles.GeneralSupervisor or Roles.Rector or Roles.ViceRector))
+        return Results.Forbid();
+    return Results.Ok(await query.OrderBy(x => x.DueAt).ThenBy(x => x.CreatedAt).Select(x => new { x.Id, x.BookingId, title = x.Title, x.TaskType, x.AssigneeId, x.Status, x.Notes, x.DueAt, x.CompletedAt, booking = x.Booking == null ? null : new { x.Booking.EventName, hall = x.Booking.Hall!.Name, x.Booking.Date, start = x.Booking.StartTime.ToString("HH:mm"), end = x.Booking.EndTime.ToString("HH:mm"), x.Booking.NeedsSound, x.Booking.NeedsMedia } }).ToListAsync());
+}).RequireAuthorization();
+
+app.MapPost("/api/tasks", async (TaskCreateDto dto, AppDb db, ClaimsPrincipal p) =>
+{
+    var role = p.FindFirstValue(ClaimTypes.Role);
+    if (role is not (Roles.Admin or Roles.Coordinator or Roles.GeneralSupervisor)) return Results.Forbid();
+    if (!await db.Bookings.AnyAsync(x => x.Id == dto.BookingId)) return Results.NotFound(new { error = "booking_not_found" });
+    if (dto.AssigneeId.HasValue && !await db.Users.AnyAsync(x => x.Id == dto.AssigneeId && x.IsActive)) return Results.BadRequest(new { error = "assignee_not_found" });
+    var task = new WorkTask { BookingId = dto.BookingId, Title = dto.Title.Trim(), TaskType = dto.TaskType, AssigneeId = dto.AssigneeId, DueAt = dto.DueAt, Notes = dto.Notes };
+    db.WorkTasks.Add(task); await db.SaveChangesAsync(); await Audit(db, p, "task.created", "WorkTask", task.Id.ToString(), dto);
+    if (task.AssigneeId.HasValue) db.Notifications.Add(new Notification { UserId = task.AssigneeId.Value, Title = "Yeni tapşırıq", Message = task.Title, CreatedAt = DateTime.UtcNow });
+    await db.SaveChangesAsync(); return Results.Created("/api/tasks/" + task.Id, task);
+}).RequireAuthorization();
+
+app.MapPatch("/api/tasks/{id:guid}", async (Guid id, TaskUpdateDto dto, AppDb db, ClaimsPrincipal p) =>
+{
+    var task = await db.WorkTasks.FindAsync(id); if (task is null) return Results.NotFound();
+    var actor = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+    var role = p.FindFirstValue(ClaimTypes.Role);
+    if (task.AssigneeId != actor && role is not (Roles.Admin or Roles.Coordinator or Roles.GeneralSupervisor)) return Results.Forbid();
+    if (dto.Status is not ("Open" or "InProgress" or "Blocked" or "Completed" or "Cancelled")) return Results.BadRequest(new { error = "invalid_task_status" });
+    task.Status = dto.Status; task.Notes = dto.Notes ?? task.Notes;
+    task.CompletedAt = dto.Status == "Completed" ? DateTime.UtcNow : null;
+    await db.SaveChangesAsync(); await Audit(db, p, "task.updated", "WorkTask", id.ToString(), dto);
+    return Results.Ok(task);
+}).RequireAuthorization();
+
+app.MapGet("/api/admin/roles", async (AppDb db) => Results.Ok(await db.RoleDefinitions.OrderBy(x => x.Name).ToListAsync())).RequireAuthorization("Admin");
+app.MapPost("/api/admin/roles", async (RoleDefinitionDto dto, AppDb db, ClaimsPrincipal p) =>
+{
+    if (string.IsNullOrWhiteSpace(dto.Key) || string.IsNullOrWhiteSpace(dto.Name)) return Results.BadRequest();
+    var key = dto.Key.Trim().ToLowerInvariant().Replace(" ", "_");
+    if (await db.RoleDefinitions.AnyAsync(x => x.Key == key)) return Results.Conflict(new { error = "role_exists" });
+    var role = new RoleDefinition { Key = key, Name = dto.Name.Trim(), Permissions = dto.Permissions.Distinct().ToArray() };
+    db.RoleDefinitions.Add(role); await db.SaveChangesAsync(); await Audit(db, p, "role.created", "RoleDefinition", key, dto);
+    return Results.Created("/api/admin/roles/" + key, role);
+}).RequireAuthorization("Admin");
+app.MapPut("/api/admin/roles/{key}", async (string key, RoleDefinitionDto dto, AppDb db, ClaimsPrincipal p) =>
+{
+    var role = await db.RoleDefinitions.FindAsync(key); if (role is null) return Results.NotFound();
+    role.Name = dto.Name.Trim(); role.Permissions = dto.Permissions.Distinct().ToArray();
+    await db.SaveChangesAsync(); await Audit(db, p, "role.updated", "RoleDefinition", key, dto);
+    return Results.Ok(role);
+}).RequireAuthorization("Admin");
+
+app.MapPost("/api/admin/org-units", async (OrgUnitDto dto, AppDb db, ClaimsPrincipal p) =>
+{
+    if (string.IsNullOrWhiteSpace(dto.Name) || string.IsNullOrWhiteSpace(dto.Type)) return Results.BadRequest();
+    var unit = new OrgUnit { Name = dto.Name.Trim(), Type = dto.Type.Trim(), ParentName = dto.ParentName, IsActive = true };
+    db.OrgUnits.Add(unit); await db.SaveChangesAsync(); await Audit(db, p, "org_unit.created", "OrgUnit", unit.Id.ToString(), dto);
+    return Results.Created("/api/org-units/" + unit.Id, unit);
+}).RequireAuthorization("Admin");
+app.MapPut("/api/admin/org-units/{id:guid}", async (Guid id, OrgUnitDto dto, AppDb db, ClaimsPrincipal p) =>
+{
+    var unit = await db.OrgUnits.FindAsync(id); if (unit is null) return Results.NotFound();
+    unit.Name = dto.Name.Trim(); unit.Type = dto.Type.Trim(); unit.ParentName = dto.ParentName; unit.IsActive = dto.IsActive;
+    await db.SaveChangesAsync(); await Audit(db, p, "org_unit.updated", "OrgUnit", id.ToString(), dto);
+    return Results.Ok(unit);
+}).RequireAuthorization("Admin");
+
+app.MapPut("/api/admin/users/{id:guid}", async (Guid id, AdminUserUpdateDto dto, AppDb db, ClaimsPrincipal p) =>
+{
+    var user = await db.Users.FindAsync(id); if (user is null) return Results.NotFound();
+    if (user.Id == Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!) && !dto.IsActive) return Results.BadRequest(new { error = "cannot_deactivate_self" });
+    if (!await db.RoleDefinitions.AnyAsync(x => x.Key == dto.Role)) return Results.BadRequest(new { error = "unknown_role" });
+    if (dto.Priority is not null && !PriorityOrder.Values.ContainsKey(dto.Priority)) return Results.BadRequest(new { error = "invalid_priority" });
+    user.Role = dto.Role; user.Priority = dto.Priority; user.OrgUnitId = dto.OrgUnitId; user.IsActive = dto.IsActive;
+    await db.SaveChangesAsync(); await Audit(db, p, "user.updated", "User", id.ToString(), dto);
+    return Results.Ok(new { user.Id, user.FullName, user.Email, user.Role, user.Priority, user.OrgUnitId, user.IsActive });
+}).RequireAuthorization("Admin");
+
+app.MapGet("/api/reports/detailed", async (DateTime? from, DateTime? to, AppDb db) =>
+{
+    var query = db.Bookings.Include(x => x.Hall).Include(x => x.OrgUnit).AsQueryable();
+    if (from.HasValue) query = query.Where(x => x.Date >= from.Value.Date);
+    if (to.HasValue) query = query.Where(x => x.Date <= to.Value.Date);
+    var rows = await query.ToListAsync();
+    return Results.Ok(new {
+        total = rows.Count, approved = rows.Count(x => x.Status == BookingStatus.Approved),
+        pending = rows.Count(x => x.Status == BookingStatus.Pending), rejected = rows.Count(x => x.Status == BookingStatus.Rejected),
+        cancelled = rows.Count(x => x.Status == BookingStatus.Cancelled),
+        soundRequests = rows.Count(x => x.NeedsSound), mediaRequests = rows.Count(x => x.NeedsMedia),
+        byHall = rows.GroupBy(x => x.Hall?.Name ?? "Unknown").Select(g => new { hall = g.Key, count = g.Count(), approved = g.Count(x => x.Status == BookingStatus.Approved) }),
+        byUnit = rows.GroupBy(x => x.OrgUnit?.Name ?? "Unassigned").Select(g => new { unit = g.Key, count = g.Count() }),
+        byMonth = rows.GroupBy(x => x.Date.ToString("yyyy-MM")).OrderBy(g => g.Key).Select(g => new { month = g.Key, count = g.Count() })
+    });
+}).RequireAuthorization("Approver");
+
+app.MapPost("/api/notifications/{id:guid}/read", async (Guid id, AppDb db, ClaimsPrincipal p) =>
+{
+    var userId = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+    var item = await db.Notifications.FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId);
+    if (item is null) return Results.NotFound();
+    item.ReadAt = DateTime.UtcNow; await db.SaveChangesAsync(); return Results.Ok(item);
+}).RequireAuthorization();
+
+app.MapGet("/api/reports/daily-operations", async (DateTime? date, AppDb db) =>
+{
+    var day = (date ?? DateTime.UtcNow).Date;
+    var bookings = await db.Bookings.Include(x => x.Hall).Where(x => x.Date == day && x.Status == BookingStatus.Approved).OrderBy(x => x.StartTime).ToListAsync();
+    var tasks = await db.WorkTasks.Include(x => x.Assignee).Where(x => x.Booking != null && x.Booking.Date == day).OrderBy(x => x.DueAt).ToListAsync();
+    return Results.Ok(new { date = day, bookings, tasks, incompleteTasks = tasks.Count(x => x.Status != "Completed") });
+}).RequireAuthorization("Approver");
+
 app.Run();
 
 static async Task Audit(AppDb db, ClaimsPrincipal p, string action, string entity, string entityId, object? data)
@@ -332,7 +495,7 @@ class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
     public DbSet<AppUser> Users => Set<AppUser>(); public DbSet<OrgUnit> OrgUnits => Set<OrgUnit>();
     public DbSet<Hall> Halls => Set<Hall>(); public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<BookingChangeRequest> ChangeRequests => Set<BookingChangeRequest>(); public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
-    public DbSet<Notification> Notifications => Set<Notification>(); public DbSet<WorkTask> WorkTasks => Set<WorkTask>();
+    public DbSet<Notification> Notifications => Set<Notification>(); public DbSet<WorkTask> WorkTasks => Set<WorkTask>(); public DbSet<RoleDefinition> RoleDefinitions => Set<RoleDefinition>();
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<AppUser>().HasIndex(x => x.Email).IsUnique();
@@ -340,6 +503,8 @@ class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
         b.Entity<Booking>().Property(x => x.Status).HasConversion<string>();
         b.Entity<Hall>().Property(x => x.AllowedRoles).HasColumnType("text[]");
         b.Entity<Hall>().Property(x => x.Equipment).HasColumnType("text[]");
+        b.Entity<RoleDefinition>().HasKey(x => x.Key);
+        b.Entity<RoleDefinition>().Property(x => x.Permissions).HasColumnType("text[]");
     }
 }
 class AppUser : IdentityUser<Guid> { public string FullName { get; set; } = ""; public string Role { get; set; } = Roles.Department; public string? Priority { get; set; } = "P4"; public Guid? OrgUnitId { get; set; } public OrgUnit? OrgUnit { get; set; } public bool IsActive { get; set; } = true; }
@@ -350,7 +515,13 @@ class Booking { public Guid Id { get; set; } public Guid HallId { get; set; } pu
 class BookingChangeRequest { public Guid Id { get; set; } public Guid BookingId { get; set; } public Guid RequestedById { get; set; } public string Reason { get; set; } = ""; public DateTime? ProposedDate { get; set; } public TimeOnly? ProposedStart { get; set; } public TimeOnly? ProposedEnd { get; set; } public string Status { get; set; } = "Pending"; public string? DecisionNote { get; set; } public DateTime CreatedAt { get; set; } public DateTime? DecidedAt { get; set; } }
 class AuditEntry { public Guid Id { get; set; } public Guid? ActorId { get; set; } public string ActorName { get; set; } = ""; public string Action { get; set; } = ""; public string Entity { get; set; } = ""; public string EntityId { get; set; } = ""; public string? Details { get; set; } public DateTime CreatedAt { get; set; } }
 class Notification { public Guid Id { get; set; } public Guid UserId { get; set; } public string Title { get; set; } = ""; public string Message { get; set; } = ""; public DateTime CreatedAt { get; set; } public DateTime? ReadAt { get; set; } }
-class WorkTask { public Guid Id { get; set; } public Guid BookingId { get; set; } public string TaskType { get; set; } = ""; public Guid? AssigneeId { get; set; } public string Status { get; set; } = "Open"; public string? Notes { get; set; } public DateTime CreatedAt { get; set; } = DateTime.UtcNow; }
+class WorkTask { public Guid Id { get; set; } public Guid BookingId { get; set; } public Booking? Booking { get; set; } public string Title { get; set; } = ""; public string TaskType { get; set; } = ""; public Guid? AssigneeId { get; set; } public AppUser? Assignee { get; set; } public string Status { get; set; } = "Open"; public string? Notes { get; set; } public DateTime? DueAt { get; set; } public DateTime? CompletedAt { get; set; } public DateTime CreatedAt { get; set; } = DateTime.UtcNow; }
+class RoleDefinition { public string Key { get; set; } = ""; public string Name { get; set; } = ""; public string[] Permissions { get; set; } = []; }
+record TaskCreateDto(Guid BookingId, string Title, string TaskType, Guid? AssigneeId, DateTime? DueAt, string? Notes);
+record TaskUpdateDto(string Status, string? Notes);
+record RoleDefinitionDto(string Name, string[] Permissions);
+record OrgUnitDto(string Name, string Type, string? ParentName, bool IsActive = true);
+record AdminUserUpdateDto(string Role, string? Priority, Guid? OrgUnitId, bool IsActive);
 record LoginDto(string Email, string Password);
 record HallDto(string Name, int SortOrder, int? Capacity, string? Building, string? Floor, string[] Equipment, string? UsageRules, string[] AllowedRoles, string? AccessRule);
 record CreateBookingDto(Guid HallId, string EventName, string Purpose, DateTime Date, string StartTime, string EndTime, int AttendeeCount, bool NeedsSound, bool NeedsMedia, string? Notes);
