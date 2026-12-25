@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Npgsql;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,7 @@ if (string.IsNullOrWhiteSpace(jwtSecret) || Encoding.UTF8.GetByteCount(jwtSecret
     throw new InvalidOperationException("JWT_SECRET must be configured and contain at least 32 UTF-8 bytes.");
 
 builder.Services.AddDbContext<AppDb>(o => o.UseNpgsql(connectionString));
+builder.Services.AddRateLimiter(options => { options.RejectionStatusCode = StatusCodes.Status429TooManyRequests; options.AddFixedWindowLimiter("login", limiter => { limiter.PermitLimit = 8; limiter.Window = TimeSpan.FromMinutes(1); limiter.QueueLimit = 0; limiter.QueueProcessingOrder = QueueProcessingOrder.OldestFirst; }); });
 builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins((builder.Configuration["Cors:Origins"] ?? "http://localhost:5173").Split(',', StringSplitOptions.RemoveEmptyEntries))
@@ -44,6 +46,7 @@ var app = builder.Build();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.UseSwagger();
 app.UseSwaggerUI();
 
@@ -54,6 +57,10 @@ using (var scope = app.Services.CreateScope())
     await db.Database.ExecuteSqlRawAsync("""
         CREATE TABLE IF NOT EXISTS "RoleDefinitions" ("Key" text PRIMARY KEY, "Name" text NOT NULL, "Permissions" text[] NOT NULL DEFAULT ARRAY[]::text[]);
         CREATE TABLE IF NOT EXISTS "PriorityDefinitions" ("Code" text PRIMARY KEY, "Label" text NOT NULL, "Rank" integer NOT NULL);
+        ALTER TABLE "ChangeRequests" ADD COLUMN IF NOT EXISTS "OriginalEventName" text NOT NULL DEFAULT '';
+        ALTER TABLE "ChangeRequests" ADD COLUMN IF NOT EXISTS "OriginalDate" timestamp with time zone NOT NULL DEFAULT now();
+        ALTER TABLE "ChangeRequests" ADD COLUMN IF NOT EXISTS "OriginalStart" time without time zone NOT NULL DEFAULT time '00:00';
+        ALTER TABLE "ChangeRequests" ADD COLUMN IF NOT EXISTS "OriginalEnd" time without time zone NOT NULL DEFAULT time '00:00';
         CREATE EXTENSION IF NOT EXISTS btree_gist;
         DO $ BEGIN
           IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'EX_Bookings_Hall_Date_Time_Approved') THEN
@@ -136,9 +143,17 @@ app.MapGet("/health", () => Results.Ok(new { status = "Healthy", service = "UniR
 
 app.MapPost("/api/auth/login", async (LoginDto dto, AppDb db, IPasswordHasher<AppUser> hasher) =>
 {
-    var user = await db.Users.Include(x => x.OrgUnit).SingleOrDefaultAsync(x => x.Email == dto.Email.ToLower());
-    if (user is null || !user.IsActive || hasher.VerifyHashedPassword(user, user.PasswordHash, dto.Password) == PasswordVerificationResult.Failed)
+    var user = await db.Users.Include(x => x.OrgUnit).SingleOrDefaultAsync(x => x.Email == dto.Email.Trim().ToLowerInvariant());
+    if (user is null || !user.IsActive || (user.LockoutEnd.HasValue && user.LockoutEnd > DateTimeOffset.UtcNow)) return Results.Unauthorized();
+    if (hasher.VerifyHashedPassword(user, user.PasswordHash, dto.Password) == PasswordVerificationResult.Failed)
+    {
+        user.AccessFailedCount++;
+        if (user.AccessFailedCount >= 5) { user.LockoutEnabled = true; user.LockoutEnd = DateTimeOffset.UtcNow.AddMinutes(15); }
+        await db.SaveChangesAsync();
         return Results.Unauthorized();
+    }
+    user.AccessFailedCount = 0; user.LockoutEnd = null;
+    await db.SaveChangesAsync();
     var rolePermissions = await db.RoleDefinitions.Where(x => x.Key == user.Role).SelectMany(x => x.Permissions).ToListAsync();
     var claims = new[]
     {
@@ -212,7 +227,7 @@ app.MapPost("/api/reservations", async (CreateBookingDto dto, AppDb db, ClaimsPr
         return Results.BadRequest(new { error = "invalid_time_range" });
     if (dto.Date.Date < DateTime.UtcNow.Date) return Results.BadRequest(new { error = "past_date" });
     var hall = await db.Halls.FindAsync(dto.HallId);
-    if (hall is null || !hall.IsActive) return Results.BadRequest(new { error = "hall_unavailable" });
+    if (hall is null || !hall.IsActive || hall.IsUnderMaintenance) return Results.BadRequest(new { error = "hall_unavailable" });
     var role = p.FindFirstValue(ClaimTypes.Role) ?? "";
     if (hall.AllowedRoles.Length > 0 && !hall.AllowedRoles.Contains(role)) return Results.Forbid();
     var userId = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
@@ -324,7 +339,7 @@ app.MapPost("/api/reservations/{id:guid}/change-requests", async (Guid id, Chang
     if (booking.CreatedById != actor && p.FindFirstValue(ClaimTypes.Role) != Roles.Admin) return Results.Forbid();
     var hours = (booking.Date.Date.Add(booking.StartTime.ToTimeSpan()) - DateTime.UtcNow).TotalHours;
     if (hours >= 24) return Results.BadRequest(new { error = "use_direct_update_within_24h_rule" });
-    var request = new BookingChangeRequest { BookingId = id, RequestedById = actor, Reason = dto.Reason.Trim(), ProposedDate = dto.ProposedDate?.Date, ProposedStart = dto.ProposedStart is null ? null : TimeOnly.Parse(dto.ProposedStart), ProposedEnd = dto.ProposedEnd is null ? null : TimeOnly.Parse(dto.ProposedEnd), Status = "Pending", CreatedAt = DateTime.UtcNow };
+    var request = new BookingChangeRequest { BookingId = id, RequestedById = actor, Reason = dto.Reason.Trim(), OriginalEventName = booking.EventName, OriginalDate = booking.Date, OriginalStart = booking.StartTime, OriginalEnd = booking.EndTime, ProposedDate = dto.ProposedDate?.Date, ProposedStart = dto.ProposedStart is null ? null : TimeOnly.Parse(dto.ProposedStart), ProposedEnd = dto.ProposedEnd is null ? null : TimeOnly.Parse(dto.ProposedEnd), Status = "Pending", CreatedAt = DateTime.UtcNow };
     db.ChangeRequests.Add(request);
     await db.SaveChangesAsync();
     await Audit(db, p, "booking.change_requested", "Booking", id.ToString(), dto);
@@ -583,7 +598,7 @@ class OrgUnit { public Guid Id { get; set; } public string Name { get; set; } = 
 class Hall { public Guid Id { get; set; } public string Name { get; set; } = ""; public int SortOrder { get; set; } public int? Capacity { get; set; } public string? Building { get; set; } public string? Floor { get; set; } public string[] Equipment { get; set; } = []; public string? UsageRules { get; set; } public string[] AllowedRoles { get; set; } = []; public string? AccessRule { get; set; } public bool IsActive { get; set; } public bool IsUnderMaintenance { get; set; } }
 enum BookingStatus { Pending, Approved, Rejected, Cancelled }
 class Booking { public Guid Id { get; set; } public Guid HallId { get; set; } public Hall? Hall { get; set; } public Guid? OrgUnitId { get; set; } public OrgUnit? OrgUnit { get; set; } public Guid CreatedById { get; set; } public AppUser? CreatedBy { get; set; } public Guid? DecidedById { get; set; } public string EventName { get; set; } = ""; public string Purpose { get; set; } = ""; public DateTime Date { get; set; } public TimeOnly StartTime { get; set; } public TimeOnly EndTime { get; set; } public int AttendeeCount { get; set; } public bool NeedsSound { get; set; } public bool NeedsMedia { get; set; } public string Notes { get; set; } = ""; public string Priority { get; set; } = "P5"; public BookingStatus Status { get; set; } public string? DecisionNote { get; set; } public DateTime CreatedAt { get; set; } = DateTime.UtcNow; public DateTime? DecidedAt { get; set; } }
-class BookingChangeRequest { public Guid Id { get; set; } public Guid BookingId { get; set; } public Guid RequestedById { get; set; } public string Reason { get; set; } = ""; public DateTime? ProposedDate { get; set; } public TimeOnly? ProposedStart { get; set; } public TimeOnly? ProposedEnd { get; set; } public string Status { get; set; } = "Pending"; public string? DecisionNote { get; set; } public DateTime CreatedAt { get; set; } public DateTime? DecidedAt { get; set; } }
+class BookingChangeRequest { public Guid Id { get; set; } public Guid BookingId { get; set; } public Guid RequestedById { get; set; } public string OriginalEventName { get; set; } = ""; public DateTime OriginalDate { get; set; } public TimeOnly OriginalStart { get; set; } public TimeOnly OriginalEnd { get; set; } public string Reason { get; set; } = ""; public DateTime? ProposedDate { get; set; } public TimeOnly? ProposedStart { get; set; } public TimeOnly? ProposedEnd { get; set; } public string Status { get; set; } = "Pending"; public string? DecisionNote { get; set; } public DateTime CreatedAt { get; set; } public DateTime? DecidedAt { get; set; } }
 class AuditEntry { public Guid Id { get; set; } public Guid? ActorId { get; set; } public string ActorName { get; set; } = ""; public string Action { get; set; } = ""; public string Entity { get; set; } = ""; public string EntityId { get; set; } = ""; public string? Details { get; set; } public DateTime CreatedAt { get; set; } }
 class Notification { public Guid Id { get; set; } public Guid UserId { get; set; } public string Title { get; set; } = ""; public string Message { get; set; } = ""; public DateTime CreatedAt { get; set; } public DateTime? ReadAt { get; set; } }
 class WorkTask { public Guid Id { get; set; } public Guid BookingId { get; set; } public Booking? Booking { get; set; } public string Title { get; set; } = ""; public string TaskType { get; set; } = ""; public Guid? AssigneeId { get; set; } public AppUser? Assignee { get; set; } public string Status { get; set; } = "Open"; public string? Notes { get; set; } public DateTime? DueAt { get; set; } public DateTime? CompletedAt { get; set; } public DateTime CreatedAt { get; set; } = DateTime.UtcNow; }
