@@ -7,9 +7,12 @@ import AsyncState from '../../components/AsyncState'
 import StatusBadge from '../../components/StatusBadge'
 import { approveReservation, listReservations, rejectReservation } from '../../api/reservations'
 import { invalidateReservationData, queryKeys } from '../../api/queryKeys'
+import { requestApi } from '../../api/client'
 import { useModalFocusTrap } from '../../hooks/useModalFocusTrap'
 import type { Priority, Reservation } from '../../types/reservation'
 import { findConflicts } from '../../utils/conflicts'
+
+type ChangeRequestRow = {id:string;bookingId:string;requester:string;reason:string;status:string;originalEventName:string;originalDate:string;originalStart:string;originalEnd:string;proposedDate:string|null;proposedStart:string|null;proposedEnd:string|null;hall:string;eventDate:string;createdAt:string;decisionNote:string|null}
 
 const PRIORITY_ORDER: Record<Priority, number> = {
   P1: 1,
@@ -30,6 +33,8 @@ function AdminRequestsView({
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const requestsQuery = useQuery({ queryKey: queryKeys.reservations, queryFn: listReservations })
+  const changeRequestsQuery = useQuery({queryKey:['change-requests'],queryFn:()=>requestApi<ChangeRequestRow[]>('/api/change-requests')})
+  const changeDecisionMutation = useMutation({mutationFn:({id,approve}:{id:string;approve:boolean})=>requestApi('/api/change-requests/'+id+'/decision',{method:'POST',body:JSON.stringify({approve,reason:approve?'Təsdiq edildi':'Rədd edildi'})}),onSuccess:async()=>{await queryClient.invalidateQueries({queryKey:['change-requests']});await invalidateReservationData(queryClient)}})
   const [search, setSearch] = useState('')
   const [priority, setPriority] = useState('')
   const [status, setStatus] = useState(initialStatus)
@@ -114,8 +119,8 @@ function AdminRequestsView({
   const requestRejection = (id: string) => commitDecision(id, 'Rejected')
   useModalFocusTrap(detailsDialogRef, closeDetails, Boolean(selectedRequest) && !conflictRequest)
   useModalFocusTrap(conflictDialogRef, closeConflictConfirmation, Boolean(conflictRequest))
-  if (requestsQuery.isPending) return <AsyncState loading />
-  if (requestsQuery.isError) return <AsyncState loading={false} error={requestsQuery.error} />
+  if (requestsQuery.isPending || changeRequestsQuery.isPending) return <AsyncState loading />
+  if (requestsQuery.isError || changeRequestsQuery.isError) return <AsyncState loading={false} error={requestsQuery.error ?? changeRequestsQuery.error} />
 
   return (
     <>
@@ -328,6 +333,19 @@ function AdminRequestsView({
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section className="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark rounded overflow-hidden">
+        <div className="p-lg border-b border-border-subtle dark:border-border-dark"><h2 className="font-title text-title-lg text-navy dark:text-on-navy">24 saatlıq dəyişiklik müraciətləri</h2><p className="mt-xs text-sm text-secondary-text">Əvvəlki və təklif olunan məlumatlar, müraciət səbəbi və qərar tarixçəsi.</p></div>
+        <div className="divide-y divide-border-subtle dark:divide-border-dark">{(changeRequestsQuery.data??[]).map(item=><article key={item.id} className="p-lg flex flex-col gap-sm">
+          <div className="flex flex-wrap justify-between gap-sm"><h3 className="font-label text-label-lg text-navy dark:text-on-navy">{item.originalEventName} · {item.hall}</h3><span className="text-xs text-secondary-text">{item.status} · {new Date(item.createdAt).toLocaleString()}</span></div>
+          <p className="text-sm text-secondary-text">Müraciət edən: {item.requester}</p>
+          <p className="text-sm text-navy dark:text-on-navy">Səbəb: {item.reason}</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-md text-sm"><div className="rounded bg-surface-light dark:bg-navy p-md"><p className="font-semibold">Əvvəlki</p><p>{item.originalDate} · {item.originalStart}–{item.originalEnd}</p></div><div className="rounded bg-surface-light dark:bg-navy p-md"><p className="font-semibold">Təklif edilən</p><p>{item.proposedDate??item.originalDate} · {item.proposedStart??item.originalStart}–{item.proposedEnd??item.originalEnd}</p></div></div>
+          {item.status==='Pending'?<div className="flex flex-wrap gap-sm"><button type="button" disabled={changeDecisionMutation.isPending} onClick={()=>changeDecisionMutation.mutate({id:item.id,approve:true})} className="h-10 rounded bg-primary text-on-primary px-md">Təsdiq et</button><button type="button" disabled={changeDecisionMutation.isPending} onClick={()=>changeDecisionMutation.mutate({id:item.id,approve:false})} className="h-10 rounded border border-border-subtle dark:border-border-dark px-md text-navy dark:text-on-navy">Rədd et</button></div>:item.decisionNote&&<p className="text-sm text-secondary-text">Qərar qeydi: {item.decisionNote}</p>}
+        </article>)}</div>
+        {(changeRequestsQuery.data??[]).length===0&&<p className="p-lg text-sm text-secondary-text">Dəyişiklik müraciəti yoxdur.</p>}
+        {changeDecisionMutation.isError&&<p role="alert" className="p-lg text-sm text-primary">Dəyişiklik qərarı saxlanılmadı. Rezervasiya konflikti ola bilər.</p>}
       </section>
 
       {selectedRequest && (
