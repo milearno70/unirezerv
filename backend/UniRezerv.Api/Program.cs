@@ -261,7 +261,8 @@ app.MapPost("/api/reservations/{id:guid}/decision", async (Guid id, DecisionDto 
     booking.DecisionNote = dto.Reason?.Trim();
     booking.DecidedAt = DateTime.UtcNow;
     booking.DecidedById = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
-    await db.SaveChangesAsync();
+    try { await db.SaveChangesAsync(); }
+    catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg && pg.SqlState == PostgresErrorCodes.ExclusionViolation) { return Results.Conflict(new { error = "approved_booking_conflict" }); }
     await Audit(db, p, dto.Decision == "approve" ? "booking.approved" : "booking.rejected", "Booking", id.ToString(), new { dto.Reason });
     db.Notifications.Add(new Notification { UserId = booking.CreatedById, Title = "Sifariş yeniləndi", Message = $"“{booking.EventName}” tədbiri: {booking.Status}.", CreatedAt = DateTime.UtcNow });
     if (booking.Status == BookingStatus.Approved)
