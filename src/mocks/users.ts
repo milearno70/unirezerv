@@ -1,14 +1,21 @@
 import type { Priority } from '../types/reservation'
 
-export type UserRole = 'rector' | 'vice_rector' | 'dean' | 'department' | 'student_org' | 'superadmin'
+export type UserRole = 'rector' | 'vice_rector' | 'vice_rector_facilities' | 'dean' | 'department' | 'student_org' | 'superadmin' | 'coordinator' | 'sound_operator' | 'media_coordinator' | 'room_supervisor' | 'general_supervisor' | 'facilities'
 
 export const rolePriority: Record<UserRole, Priority | null> = {
   rector: 'P1',
   vice_rector: 'P2',
+  vice_rector_facilities: 'P2',
   dean: 'P3',
   department: 'P4',
   student_org: 'P5',
   superadmin: null,
+  coordinator: null,
+  sound_operator: null,
+  media_coordinator: null,
+  room_supervisor: null,
+  general_supervisor: null,
+  facilities: null,
 }
 
 export interface DemoUser {
