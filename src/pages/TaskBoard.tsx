@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { requestApi } from '../api/client'
+import { isMockApi, requestApi } from '../api/client'
 import { useAuth } from '../auth/useAuth'
 import AdminPageHeader from '../components/admin/AdminPageHeader'
 import AsyncState from '../components/AsyncState'
@@ -19,10 +19,10 @@ export default function TaskBoard() {
   const [draft,setDraft]=useState({bookingId:'',title:'',taskType:'COORDINATION',assigneeId:'',dueAt:''})
   const canManage = user?.systemRole === 'system_admin' || user?.systemRole === 'event_coordinator' || user?.systemRole === 'general_supervisor'
   const canSeeDaily = ['system_admin','general_supervisor','rector','vice_rector','vice_rector_facilities'].includes(user?.systemRole ?? '')
-  const query=useQuery({queryKey:['tasks'],queryFn:()=>requestApi<TaskItem[]>('/api/tasks')})
-  const bookingsQuery=useQuery({queryKey:['task-bookings'],queryFn:()=>requestApi<BookingOption[]>('/api/reservations'),enabled:!!canManage})
-  const assigneesQuery=useQuery({queryKey:['task-assignees'],queryFn:()=>requestApi<Assignee[]>('/api/operations/assignees'),enabled:!!canManage})
-  const dailyQuery=useQuery({queryKey:['daily-operations'],queryFn:()=>requestApi<DailyReport>('/api/reports/daily-operations'),enabled:canSeeDaily})
+  const query=useQuery({queryKey:['tasks'],queryFn:()=>isMockApi?Promise.resolve([] as TaskItem[]):requestApi<TaskItem[]>('/api/tasks')})
+  const bookingsQuery=useQuery({queryKey:['task-bookings'],queryFn:()=>isMockApi?Promise.resolve([] as BookingOption[]):requestApi<BookingOption[]>('/api/reservations'),enabled:!!canManage})
+  const assigneesQuery=useQuery({queryKey:['task-assignees'],queryFn:()=>isMockApi?Promise.resolve([] as Assignee[]):requestApi<Assignee[]>('/api/operations/assignees'),enabled:!!canManage})
+  const dailyQuery=useQuery({queryKey:['daily-operations'],queryFn:()=>isMockApi?Promise.resolve({date:new Date().toISOString(),bookings:[],incompleteTasks:0} as DailyReport):requestApi<DailyReport>('/api/reports/daily-operations'),enabled:canSeeDaily})
   const update=useMutation({mutationFn:({id,status,notes}:{id:string;status:TaskStatus;notes?:string})=>requestApi<TaskItem>(`/api/tasks/${id}`,{method:'PATCH',body:JSON.stringify({status,notes})}),onSuccess:()=>client.invalidateQueries({queryKey:['tasks']})})
   const create=useMutation({mutationFn:()=>requestApi<TaskItem>('/api/tasks',{method:'POST',body:JSON.stringify({...draft,assigneeId:draft.assigneeId||null,dueAt:draft.dueAt?new Date(draft.dueAt).toISOString():null,notes:null})}),onSuccess:()=>{setDraft({bookingId:'',title:'',taskType:'COORDINATION',assigneeId:'',dueAt:''});void client.invalidateQueries({queryKey:['tasks']})}})
   if(query.isPending)return <AsyncState loading/>
@@ -44,7 +44,7 @@ export default function TaskBoard() {
         <select value={draft.taskType} onChange={e=>setDraft({...draft,taskType:e.target.value})} className="h-11 rounded border bg-surface-light dark:bg-navy px-md"><option value="COORDINATION">Koordinasiya</option><option value="SOUND">Səs sistemi</option><option value="MEDIA">Media / fotoqraf</option><option value="ROOM_PREP">Zalın hazırlanması</option><option value="GENERAL_CHECK">Ümumi nəzarət</option><option value="FACILITIES">Təsərrüfat / texniki xidmət</option></select>
         <select value={draft.assigneeId} onChange={e=>setDraft({...draft,assigneeId:e.target.value})} className="h-11 rounded border bg-surface-light dark:bg-navy px-md"><option value="">Cavabdeh seçin</option>{(assigneesQuery.data??[]).map(a=><option key={a.id} value={a.id}>{a.name} · {a.role}</option>)}</select>
         <input type="datetime-local" value={draft.dueAt} onChange={e=>setDraft({...draft,dueAt:e.target.value})} className="h-11 rounded border bg-surface-light dark:bg-navy px-md"/>
-        <button type="submit" disabled={create.isPending||!draft.bookingId||!draft.title.trim()} className="h-11 rounded bg-primary text-on-primary px-lg disabled:opacity-40">Tapşırığı yarat</button>
+        <button type="submit" disabled={isMockApi||create.isPending||!draft.bookingId||!draft.title.trim()} className="h-11 rounded bg-primary text-on-primary px-lg disabled:opacity-40">Tapşırığı yarat</button>
       </form>}
       {create.isError&&<p role="alert" className="text-sm text-primary">Tapşırıq yaradıla bilmədi.</p>}
     </section>}
@@ -53,7 +53,7 @@ export default function TaskBoard() {
       <div className="flex items-start justify-between gap-md"><div><p className="font-mono text-mono-sm text-primary dark:text-accent-cyan">{task.taskType}</p><h2 className="font-title text-title-lg text-navy dark:text-on-navy mt-xs">{task.title}</h2></div><span className="text-body-sm text-secondary-text dark:text-navy-muted">{labels[task.status]}</span></div>
       {task.booking&&<div className="rounded bg-surface-light dark:bg-navy p-md text-body-sm text-navy dark:text-on-navy"><p className="font-label">{task.booking.eventName}</p><p className="mt-xs">{task.booking.hall} · {task.booking.date} · {task.booking.start}–{task.booking.end}</p><p className="mt-xs text-secondary-text dark:text-navy-muted">Səs: {task.booking.needsSound?'Bəli':'Xeyr'} · Media: {task.booking.needsMedia?'Bəli':'Xeyr'}</p></div>}
       <label className="flex flex-col gap-xs"><span className="text-label-sm text-secondary-text dark:text-navy-muted">İcra qeydi / problem</span><textarea defaultValue={task.notes??''} rows={2} onBlur={e=>{if(e.currentTarget.value!==(task.notes??''))update.mutate({id:task.id,status:task.status,notes:e.currentTarget.value})}} className="rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy p-md text-body-sm text-navy dark:text-on-navy" placeholder="Hazırlıq, təhvil-təslim və ya problem qeydi" /></label>
-      <label className="flex flex-col gap-xs"><span className="text-label-sm text-secondary-text dark:text-navy-muted">Tapşırığın vəziyyəti</span><select value={task.status} disabled={update.isPending} onChange={e=>update.mutate({id:task.id,status:e.target.value as TaskStatus})} className="h-11 rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy px-md text-body-sm text-navy dark:text-on-navy">{statuses.map(s=><option key={s} value={s}>{labels[s]}</option>)}</select></label>
+      <label className="flex flex-col gap-xs"><span className="text-label-sm text-secondary-text dark:text-navy-muted">Tapşırığın vəziyyəti</span><select value={task.status} disabled={isMockApi||update.isPending} onChange={e=>update.mutate({id:task.id,status:e.target.value as TaskStatus})} className="h-11 rounded border border-border-subtle dark:border-border-dark bg-surface-light dark:bg-navy px-md text-body-sm text-navy dark:text-on-navy">{statuses.map(s=><option key={s} value={s}>{labels[s]}</option>)}</select></label>
     </article>)}</section>
     {visible.length===0&&<p className="rounded border border-border-subtle dark:border-border-dark p-lg text-body-sm text-secondary-text dark:text-navy-muted">Bu filtr üzrə tapşırıq yoxdur. Təsdiqlənmiş tədbir və təyin olunmuş cavabdehlər olduqda tapşırıqlar burada görünəcək.</p>}
     {update.isError&&<p role="alert" className="text-body-sm text-primary">Tapşırığın vəziyyətini yeniləmək mümkün olmadı.</p>}
