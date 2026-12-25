@@ -66,7 +66,8 @@ export default function App() {
           </Route>
 
           <Route element={<ProtectedRoute adminOnly><AppLayout variant="admin" /></ProtectedRoute>}>
-            <Route path="/calendar" element={<CalendarPage />} />
+            <Route path="/admin/calendar" element={<CalendarPage />} />
+            <Route path="/admin/tasks" element={<TaskBoard />} />
             <Route path="/admin" element={<AdminDashboard />} />
             <Route path="/admin/requests" element={<AdminRequests />} />
             <Route path="/admin/users" element={<AdminUsers />} />
