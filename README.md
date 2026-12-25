@@ -1,66 +1,36 @@
-# UniRezerv
+# UniRezerv — BMU resource and event management
 
-UniRezerv is a multilingual university resource reservation prototype built with React, TypeScript, and Tailwind CSS. It includes user and superadmin views, reservation management, a weekly room schedule, conflict warnings, reports, and Azerbaijani, English, and Russian interfaces.
+UniRezerv is a university hall reservation and event-operations platform. The repository currently contains a React + TypeScript client prototype and an initial ASP.NET Core 10 / PostgreSQL API foundation.
 
-Authentication and reservation data are mock-backed and stored locally in the browser. The prototype is intended for demonstration; local role checks are not a replacement for server-side authentication or authorization.
-
-## Setup
+## Frontend (prototype)
 
 ```bash
 npm install
 npm run dev
 ```
 
-For production validation:
+The existing client still uses localStorage demo data when `VITE_API_BASE_URL` is empty. Do not treat that mode as production authentication or persistence.
 
-```bash
-npm run build
-npm run lint
-```
+## Backend API
 
-The app uses local mock APIs by default. To point it at a backend, copy `.env.example` to `.env` and set `VITE_API_BASE_URL`. See the [API contract](./src/api/README.md) for endpoint payloads and responses.
+Requirements: .NET 10 SDK and Docker Desktop.
 
-## Demo accounts
+1. Copy `.env.example` to `.env` and set secure values.
+2. Start PostgreSQL and API: `docker compose up --build -d`.
+3. API health: `http://localhost:8080/health`.
+4. Swagger: `http://localhost:8080/swagger`.
 
-All demo accounts use the password `demo123`.
+Set `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, and `JWT_SECRET` in the local `.env`. The initial administrator is created only when the database has no matching email. Never commit the real `.env`.
 
-| Role | Email |
-| --- | --- |
-| Rector | `rector@unirezerv.az` |
-| Vice rector | `prorektor@unirezerv.az` |
-| Dean | `dekan@unirezerv.az` |
-| Department | `department@unirezerv.az` |
-| Student organization | `students@unirezerv.az` |
-| Superadmin | `admin@unirezerv.az` |
+## Requirements coverage and status
 
-## Routes
+The PDF-aligned backend foundation seeds the eight halls in the required order and initial organization units, and introduces JWT authentication, PostgreSQL entities, role/priority claims, hall capacity and access checks, approved-booking overlap protection, human approval decisions, change-request records, notifications, audit entries, and operational task records.
 
-| Route | Access | Description |
-| --- | --- | --- |
-| `/` | Public | Landing page |
-| `/login` | Public | Demo sign-in |
-| `/dashboard` | Signed-in user | User dashboard |
-| `/reservations` | Signed-in user | Resource list and weekly schedule |
-| `/reservations/new` | Signed-in user | Create a reservation request |
-| `/my-requests` | Signed-in user | View and manage personal requests |
-| `/admin` | Superadmin | Admin dashboard |
-| `/admin/requests` | Superadmin | Search, review, and decide requests |
-| `/admin/users` | Superadmin | Demo user directory |
-| `/admin/priority` | Superadmin | Priority rules |
-| `/admin/reports` | Superadmin | Pilot reports and CSV export |
-| `/admin/settings` | Superadmin | Read-only university configuration |
+**This is not yet a production-complete implementation.** The frontend has not yet been migrated from localStorage to the API. The following workflows remain to be implemented and tested end-to-end: full role/permission management, direct reservation edits at least 24 hours before the event, approval/rejection of urgent change requests, cancellation workflow, complete calendar and per-hall availability views, task assignment and role-specific work queues, media/sound/supervisor daily operations, complete reports, email/push delivery, and automated integration/E2E tests.
 
-Unknown routes show the 404 page. Admin routes require the superadmin role.
+The PDF itself says the official BMU unit hierarchy and approval authority must be confirmed. Seeded organization units are editable initial data, not a claim that the official structure has been verified. Hall capacities, buildings, floors, equipment and usage rules are left for authorized administrators because the PDF does not specify their values.
 
-## Project structure
+## Documentation
 
-```text
-src/
-  auth/          Session context and route protection
-  components/    Shared UI, modals, layout, and landing sections
-  hooks/         Shared React hooks
-  i18n/          Translation setup and az/en/ru locale files
-  mocks/         Demo users, rooms, reservations, and local store
-  pages/         Landing, user, and admin route components
-  utils/         Reservation conflict and supporting utilities
-```
+- [Backend setup and API status](./backend/README.md)
+- [Existing frontend API contract](./src/api/README.md)
