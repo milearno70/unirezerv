@@ -7,6 +7,7 @@ import AsyncState from '../components/AsyncState'
 import RequestDetailsModal from '../components/RequestDetailsModal'
 import StatusBadge from '../components/StatusBadge'
 import { cancelReservation, listReservations } from '../api/reservations'
+import { isMockApi } from '../api/client'
 import { invalidateReservationData, queryKeys } from '../api/queryKeys'
 import type { ReservationStatus } from '../types/reservation'
 
@@ -70,9 +71,7 @@ function RequestsView({
           <h1 className="font-headline text-headline-md text-navy dark:text-on-navy">{t('myReqHeading')}</h1>
           <p className="font-body text-body-md text-secondary-text dark:text-navy-muted mt-xs">{t('myReqSubtitle')}</p>
         </div>
-        <span className="font-mono text-mono-sm text-secondary-text dark:text-navy-muted bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark px-sm py-xs rounded-sm self-start">
-          {t('sampleData')}
-        </span>
+        {isMockApi && <span className="font-mono text-mono-sm text-secondary-text dark:text-navy-muted bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark px-sm py-xs rounded-sm self-start">{t('sampleData')}</span>}
       </div>
 
       <div role="tablist" aria-label={t('statusLabel')} className="flex flex-wrap items-center gap-sm border-b border-border-subtle dark:border-border-dark pb-md">
