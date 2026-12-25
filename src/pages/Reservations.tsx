@@ -93,7 +93,7 @@ export default function Reservations() {
     return (
       matchesSearch &&
       (!building || room.building === building) &&
-      room.capacity >= capacity &&
+      (room.capacity === null || room.capacity >= capacity) &&
       (!equipment || room.equipment.includes(equipment))
     )
   })
@@ -313,7 +313,7 @@ export default function Reservations() {
                         {t(room.locationKey)}
                       </td>
                       <td className="py-md px-md font-mono text-mono-sm text-navy dark:text-on-navy tabular-nums align-middle">
-                        {room.capacity}
+                        {room.capacity ?? '—'}
                       </td>
                       <td className="py-md px-md text-body-sm text-secondary-text dark:text-navy-muted align-middle">
                         {t(room.equipmentKey)}

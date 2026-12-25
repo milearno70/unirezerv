@@ -6,7 +6,7 @@ export interface Room {
   building: string
   location: string
   locationKey: string
-  capacity: number
+  capacity: number | null
   equipment: string[]
   equipmentKey: string
 }

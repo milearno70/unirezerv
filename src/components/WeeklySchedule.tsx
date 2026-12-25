@@ -138,7 +138,7 @@ export default function WeeklySchedule({ reservations, pendingCount, rooms }: We
                   <th scope="row" className="py-md px-md text-left align-middle">
                     <span className="block font-label text-label-lg text-navy dark:text-on-navy">{room.name}</span>
                     <span className="block mt-xs text-body-sm text-secondary-text dark:text-navy-muted">
-                      {t('scheduleCapacity', { count: room.capacity })}
+                      {room.capacity === null ? t('capacityPending') : t('scheduleCapacity', { count: room.capacity })}
                     </span>
                   </th>
                   {days.map((day) => {

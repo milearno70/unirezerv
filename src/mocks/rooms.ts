@@ -3,62 +3,30 @@ import type { CalendarReservation, Room } from '../types/room'
 
 export type { CalendarReservation, Room, RoomAvailability } from '../types/room'
 
-export const rooms: Room[] = [
-  {
-    id: 'room-204',
-    name: 'Konfrans zalı 204',
-    building: 'Əsas korpus',
-    location: 'Əsas korpus · 2-ci mərtəbə',
-    locationKey: 'loc204',
-    capacity: 40,
-    equipment: ['Proyektor', 'Səs sistemi', 'Wi-Fi'],
-    equipmentKey: 'eq204',
-  },
-  {
-    id: 'room-101',
-    name: 'Akt zalı 101',
-    building: 'Əsas korpus',
-    location: 'Əsas korpus · 1-ci mərtəbə',
-    locationKey: 'loc101',
-    capacity: 280,
-    equipment: ['Səs sistemi', 'Proyektor', 'Səhnə işıqları'],
-    equipmentKey: 'eq101',
-  },
-  {
-    id: 'room-305',
-    name: 'Laboratoriya 305',
-    building: 'Mühəndislik korpusu',
-    location: 'Mühəndislik korpusu · 3-cü mərtəbə',
-    locationKey: 'loc305',
-    capacity: 24,
-    equipment: ['Proyektor', '24 iş stansiyası'],
-    equipmentKey: 'eq305',
-  },
-  {
-    id: 'room-408',
-    name: 'Seminar otağı 408',
-    building: 'B korpusu',
-    location: 'B korpusu · 4-cü mərtəbə',
-    locationKey: 'loc408',
-    capacity: 30,
-    equipment: ['Ağıllı lövhə', 'Video-konfrans'],
-    equipmentKey: 'eq408',
-  },
-  {
-    id: 'room-210',
-    name: 'Təlim zalı 210',
-    building: 'Mühəndislik korpusu',
-    location: 'Mühəndislik korpusu · 2-ci mərtəbə',
-    locationKey: 'loc210',
-    capacity: 60,
-    equipment: ['Proyektor', 'Ağıllı lövhə'],
-    equipmentKey: 'eq210',
-  },
+const hallNames = [
+  'Rektorluq akt zalı',
+  'Konfrans zalı',
+  'Tempus',
+  'Yeni korpus akt zalı',
+  'IIF Abşeron zalı',
+  'IIF akt zalı',
+  'Texnopark iclas otağı',
+  'Klub iclas otağı',
 ]
+
+export const rooms: Room[] = hallNames.map((name, index) => ({
+  id: `bmu-hall-${index + 1}`,
+  name,
+  building: '',
+  location: '',
+  locationKey: 'hallDetailsPending',
+  capacity: null,
+  equipment: [],
+  equipmentKey: 'hallEquipmentPending',
+}))
 
 export const calendarReservations: CalendarReservation[] = reservations.map((reservation) => {
   const [start = '', end = ''] = reservation.time.split(' – ')
-
   return {
     room: reservation.room,
     date: reservation.date,

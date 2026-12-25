@@ -311,5 +311,8 @@
   "adminNotifyConflictTitle": "Vaxt toqquşması",
   "adminNotifyConflictDescription": "Toqquşma təsdiqdən əvvəl xəbərdarlıq kimi göstərilir; qərarı idarəçi verir.",
   "adminServerTitle": "Universitetin öz serverində yerləşdirmə",
-  "adminServerDescription": "Sistem universitetin öz serverində işləmək və məlumatları daxildə idarə etmək üçün nəzərdə tutulub."
+  "adminServerDescription": "Sistem universitetin öz serverində işləmək və məlumatları daxildə idarə etmək üçün nəzərdə tutulub.",
+  "hallDetailsPending": "Bina və mərtəbə dəqiqləşdirilməlidir",
+  "hallEquipmentPending": "Avadanlıq məlumatı dəqiqləşdirilməlidir",
+  "capacityPending": "Tutum dəqiqləşdirilməlidir"
 }
