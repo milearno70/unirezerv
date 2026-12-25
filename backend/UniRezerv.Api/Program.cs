@@ -229,9 +229,9 @@ app.MapPatch("/api/reservations/{id:guid}", async (Guid id, UpdateBookingDto dto
     if (booking is null) return Results.NotFound();
     var actor = Guid.Parse(p.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
     if (booking.CreatedById != actor && p.FindFirstValue(ClaimTypes.Role) != Roles.Admin) return Results.Forbid();
-    var startsAt = dto.Date.Date.Add(TimeOnly.Parse(dto.StartTime).ToTimeSpan());
-    if ((startsAt - DateTime.UtcNow).TotalHours < 24) return Results.BadRequest(new { error = "change_request_required" });
     if (!TimeOnly.TryParse(dto.StartTime, out var start) || !TimeOnly.TryParse(dto.EndTime, out var end) || end <= start) return Results.BadRequest(new { error = "invalid_time_range" });
+    var startsAt = dto.Date.Date.Add(start.ToTimeSpan());
+    if ((startsAt - DateTime.UtcNow).TotalHours < 24) return Results.BadRequest(new { error = "change_request_required" });
     if (booking.Hall?.Capacity is int cap && dto.AttendeeCount > cap) return Results.BadRequest(new { error = "capacity_exceeded", capacity = cap });
     var conflict = await db.Bookings.AnyAsync(x => x.Id != id && x.HallId == booking.HallId && x.Date == dto.Date.Date && x.Status == BookingStatus.Approved && x.StartTime < end && x.EndTime > start);
     if (conflict) return Results.Conflict(new { error = "approved_booking_conflict" });
