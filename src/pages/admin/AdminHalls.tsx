@@ -37,7 +37,7 @@ export default function AdminHalls(){
       <button type="button" disabled={create.isPending||!newHall.name.trim()} onClick={()=>create.mutate()} className="self-start h-11 rounded bg-primary text-on-primary px-lg disabled:opacity-40">Zal yarat</button>
       {create.isError&&<p role="alert" className="text-sm text-primary">Zal yaradılmadı.</p>}
     </section>
-    <section className="flex flex-col gap-md">{halls.sort((a,b)=>a.sortOrder-b.sortOrder).map(hall=>{const value=drafts[hall.id]??fromHall(hall);return <article key={hall.id} className="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark rounded p-lg flex flex-col gap-md">
+    <section className="flex flex-col gap-md">{[...halls].sort((a,b)=>a.sortOrder-b.sortOrder).map(hall=>{const value=drafts[hall.id]??fromHall(hall);return <article key={hall.id} className="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark rounded p-lg flex flex-col gap-md">
       <div className="flex flex-wrap items-center justify-between gap-sm"><h2 className="font-title text-title-lg text-navy dark:text-on-navy">{hall.sortOrder}. {hall.name}</h2><span className="text-xs text-secondary-text">{hall.isUnderMaintenance?'Təmirdə':hall.isActive?'Aktiv':'Deaktiv'}</span></div>
       {fields(value,next=>setDrafts({...drafts,[hall.id]:next}))}
       <button type="button" disabled={!drafts[hall.id]||update.isPending} onClick={()=>update.mutate({id:hall.id,value})} className="self-start h-10 rounded bg-primary text-on-primary px-lg disabled:opacity-40">Dəyişiklikləri saxla</button>
