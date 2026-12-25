@@ -22,7 +22,7 @@ Swagger is available at `/swagger`; health check at `/health`.
 - Approved-booking overlap protection; pending requests remain available for priority-based human review.
 - Separate approval authorization and P1-P5 priority comparison. A high-priority request never silently cancels an approved booking.
 - Decision reasons, user notifications, change-request submission and decision endpoints for requests inside the 24-hour window, direct reservation edits outside that window, cancellation, and audit entries.
-- Approved/pending calendar feed and overview reporting.
+- Overview reporting.
 
 ## Important remaining integration work
 
