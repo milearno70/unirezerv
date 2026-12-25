@@ -315,5 +315,7 @@
   "adminServerDescription": "The system is designed to run on university-owned servers and keep data managed internally.",
   "hallDetailsPending": "Building and floor to be confirmed",
   "hallEquipmentPending": "Equipment details to be confirmed",
-  "capacityPending": "Capacity to be confirmed"
+  "capacityPending": "Capacity to be confirmed",
+  "navTasks": "Tasks",
+  "tasksSubtitle": "Coordination and technical preparation tasks for approved events."
 }
