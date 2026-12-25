@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 import { useAuth } from '../auth/useAuth'
 import { demoUsers } from '../mocks/users'
+import { isMockApi } from '../api/client'
 
 const loginSchema = z.object({
   email: z.string().trim().min(1, 'loginEmailRequired').email('loginEmailInvalid'),
@@ -129,7 +130,7 @@ export default function Login() {
           </form>
         </section>
 
-        <section className="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark rounded p-lg">
+{isMockApi && <section className="bg-surface dark:bg-navy-elevated border border-border-subtle dark:border-border-dark rounded p-lg">
           <h2 className="font-title text-title-md text-navy dark:text-on-navy mb-md">{t('demoAccounts')}</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-sm">
             {demoUsers.map((demoUser) => (
@@ -154,7 +155,7 @@ export default function Login() {
               </button>
             ))}
           </div>
-        </section>
+        </section>}
       </div>
     </main>
   )
