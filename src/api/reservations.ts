@@ -31,9 +31,6 @@ export async function createReservation(input: CreateReservationInput): Promise<
         date: input.date, startTime, endTime, attendeeCount: input.attendeeCount ?? 1,
         needsSound: input.needsSound ?? false, needsMedia: input.needsMedia ?? false, notes: input.notes,
       }),
-    }).then(async () => {
-      const rows = await listReservations()
-      return rows.sort((a,b) => b.id.localeCompare(a.id))[0]
     })
   }
   await delayMock()
