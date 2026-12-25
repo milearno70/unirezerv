@@ -179,7 +179,7 @@ app.MapPost("/api/reservations/{id:guid}/decision", async (Guid id, DecisionDto 
     {
         var role = p.FindFirstValue(ClaimTypes.Role);
         var actorPriority = p.FindFirstValue("priority");
-        if (role != Roles.Admin && (actorPriority is null || !PriorityOrder.ContainsKey(actorPriority) || PriorityOrder.Values[actorPriority] > PriorityOrder[booking.Priority]))
+        if (role != Roles.Admin && (actorPriority is null || !PriorityOrder.Values.ContainsKey(actorPriority) || PriorityOrder.Values[actorPriority] > PriorityOrder.Values[booking.Priority]))
             return Results.Forbid();
         var conflict = await db.Bookings.AnyAsync(x => x.Id != id && x.HallId == booking.HallId && x.Date == booking.Date && x.Status == BookingStatus.Approved && x.StartTime < booking.EndTime && x.EndTime > booking.StartTime);
         if (conflict) return Results.Conflict(new { error = "approved_booking_conflict" });
