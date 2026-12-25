@@ -6,8 +6,15 @@ function mapRole(role: string): UserRole {
   if (role === 'system_admin') return 'superadmin'
   if (role === 'rector') return 'rector'
   if (role === 'vice_rector') return 'vice_rector'
+  if (role === 'vice_rector_facilities') return 'vice_rector_facilities'
   if (role === 'dean') return 'dean'
   if (role === 'student_org' || role === 'club') return 'student_org'
+  if (role === 'event_coordinator') return 'coordinator'
+  if (role === 'sound_operator') return 'sound_operator'
+  if (role === 'media_coordinator') return 'media_coordinator'
+  if (role === 'room_supervisor') return 'room_supervisor'
+  if (role === 'general_supervisor') return 'general_supervisor'
+  if (role === 'facilities') return 'facilities'
   return 'department'
 }
 function toApiUser(user: { fullName: string; email: string; role: string; priority: string | null; department?: string | null }): AuthUser {
