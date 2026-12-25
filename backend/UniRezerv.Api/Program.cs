@@ -407,7 +407,7 @@ app.MapGet("/api/reports/overview", async (AppDb db) => Results.Ok(new
 app.MapGet("/api/calendar", async (DateTime? from, DateTime? to, Guid? hallId, AppDb db, ClaimsPrincipal p) =>
 {
     var role = p.FindFirstValue(ClaimTypes.Role) ?? "";
-    var query = db.Bookings.Include(x => x.Hall).Include(x => x.OrgUnit).AsQueryable();
+    var query = db.Bookings.Include(x => x.Hall).Include(x => x.OrgUnit).Include(x => x.CreatedBy).AsQueryable();
     if (from.HasValue) query = query.Where(x => x.Date >= from.Value.Date);
     if (to.HasValue) query = query.Where(x => x.Date <= to.Value.Date);
     if (hallId.HasValue) query = query.Where(x => x.HallId == hallId.Value);
@@ -417,7 +417,7 @@ app.MapGet("/api/calendar", async (DateTime? from, DateTime? to, Guid? hallId, A
         var unitId = p.FindFirstValue("orgUnitId");
         query = query.Where(x => x.CreatedById.ToString() == userId || (unitId != null && x.OrgUnitId.ToString() == unitId));
     }
-    return Results.Ok(await query.OrderBy(x => x.Date).ThenBy(x => x.StartTime).Select(x => new { x.Id, x.HallId, hall = x.Hall!.Name, x.EventName, x.Purpose, x.Date, startTime = x.StartTime.ToString("HH:mm"), endTime = x.EndTime.ToString("HH:mm"), x.AttendeeCount, x.Status, x.Priority, x.NeedsSound, x.NeedsMedia }).ToListAsync());
+    return Results.Ok(await query.OrderBy(x => x.Date).ThenBy(x => x.StartTime).Select(x => new { id = x.Id.ToString(), x.HallId, hall = x.Hall!.Name, applicant = x.CreatedBy!.FullName, department = x.OrgUnit == null ? "" : x.OrgUnit.Name, x.EventName, x.Purpose, date = x.Date.ToString("yyyy-MM-dd"), startTime = x.StartTime.ToString("HH:mm"), endTime = x.EndTime.ToString("HH:mm"), x.AttendeeCount, status = x.Status.ToString(), x.Priority, x.NeedsSound, x.NeedsMedia }).ToListAsync());
 }).RequireAuthorization();
 
 
