@@ -17,6 +17,7 @@ export default function AdminPriority() {
   const [drafts,setDrafts] = useState<Record<string,Role>>({})
   const [newRole,setNewRole] = useState({key:'',name:''})
   const [priorityDrafts,setPriorityDrafts] = useState<PriorityItem[] | null>(null)
+  const [newPriority,setNewPriority] = useState({code:'',label:'',rank:6})
   const prioritiesQuery = useQuery({queryKey:['admin-priorities'],queryFn:()=>requestApi<PriorityItem[]>('/api/priorities')})
   const savePriorities = useMutation({mutationFn:(values:PriorityItem[])=>requestApi<PriorityItem[]>('/api/admin/priorities',{method:'PUT',body:JSON.stringify(values)}),onSuccess:(values)=>{setPriorityDrafts(null);client.setQueryData(['admin-priorities'],values)}})
   const rolesQuery = useQuery({queryKey:['admin-roles'],queryFn:()=>requestApi<Role[]>('/api/admin/roles')})
@@ -35,6 +36,12 @@ export default function AdminPriority() {
         <input value={item.label} onChange={e=>setPriorityDrafts(priorities.map(p=>p.code===item.code?{...p,label:e.target.value}:p))} className="h-10 rounded border bg-surface-light dark:bg-navy px-md" aria-label={item.code+' label'} />
         <input type="number" min="1" value={item.rank} onChange={e=>setPriorityDrafts(priorities.map(p=>p.code===item.code?{...p,rank:Number(e.target.value)}:p))} className="h-10 rounded border bg-surface-light dark:bg-navy px-sm" aria-label={item.code+' rank'} />
       </div>)}</div>
+      <form onSubmit={e=>{e.preventDefault();setPriorityDrafts([...priorities,{code:newPriority.code.trim().toUpperCase(),label:newPriority.label.trim(),rank:newPriority.rank}]);setNewPriority({code:'',label:'',rank:priorities.length+1})}} className="grid grid-cols-1 md:grid-cols-[1fr_2fr_100px_auto] gap-sm border-t border-border-subtle pt-md">
+        <input required value={newPriority.code} onChange={e=>setNewPriority({...newPriority,code:e.target.value})} placeholder="P6" className="h-10 rounded border bg-surface-light dark:bg-navy px-sm"/>
+        <input required value={newPriority.label} onChange={e=>setNewPriority({...newPriority,label:e.target.value})} placeholder="Yeni prioritet səviyyəsinin adı" className="h-10 rounded border bg-surface-light dark:bg-navy px-sm"/>
+        <input required type="number" min="1" value={newPriority.rank} onChange={e=>setNewPriority({...newPriority,rank:Number(e.target.value)})} className="h-10 rounded border bg-surface-light dark:bg-navy px-sm"/>
+        <button type="submit" className="h-10 rounded border border-primary text-primary px-md">Səviyyə əlavə et</button>
+      </form>
       <div className="flex flex-wrap items-center justify-between gap-md"><p className="text-sm text-secondary-text">Kiçik rank daha yüksək prioritetdir. Eyni rank-a icazə verilmir.</p><button type="button" disabled={isMockApi||savePriorities.isPending||!priorityDrafts} onClick={()=>savePriorities.mutate(priorities)} className="h-11 rounded bg-primary text-on-primary px-lg disabled:opacity-40">Prioritetləri yadda saxla</button></div>
       {savePriorities.isError&&<p role="alert" className="text-sm text-primary">Prioritetlər yadda saxlanılmadı. Rank dəyərləri unikal və müsbət olmalıdır.</p>}
       <p className="text-sm text-secondary-text">Təsdiq səlahiyyəti ayrıca rol icazəsi ilə idarə olunur; yüksək prioritet avtomatik təsdiq hüququ vermir.</p>
